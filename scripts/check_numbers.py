@@ -5,7 +5,9 @@ Runs without a GPU and without the raw release zip:
   2. The sample live pair (live_*_r0) against results/live.json, H8 for r0.
   3. The post-hoc window model and the growth numbers, re-run into --work-dir, against
      results/model_sampling.json and results/geo_growth.json.
-  4. The refresh-period fitter's self-test.
+  4. The refresh-period and coverage-window fitters' self-tests.
+  5. The T4 replication (results/t4.json): H10 recomputed from the per-offset utilisation means,
+     H11 checked against its own pre-registered 10% margin.
 Usage: python scripts/check_numbers.py [--work-dir DIR]
 """
 import argparse
@@ -93,6 +95,27 @@ for k, v in leaves(G0):
 # 4. refresh fitter
 run("scripts/refresh.py")
 print("ok   refresh.py self-test")
+run("scripts/window_fit.py")
+print("ok   window_fit.py self-test")
+
+# 5. T4 replication (compact results transcribed from the Kaggle analysis run)
+t4p = ROOT / "results/t4.json"
+if t4p.exists():
+    C = json.loads(t4p.read_text())
+    h10 = any(min(u) <= 5.0 and max(u) >= 50.0
+              for g in C["phase_util"].values() for u in g.values())
+    ok = h10 == C["H10"]["holds"]
+    print(f"{'ok  ' if ok else 'FAIL'} H10 recomputed from per-offset util: holds={h10}")
+    if not ok:
+        fails.append("H10")
+    ok = (C["H11"]["max_abs_rel_err"] <= 0.10) == C["H11"]["holds"]
+    print(f"{'ok  ' if ok else 'FAIL'} H11 max |rel err| {C['H11']['max_abs_rel_err']:.4f} vs 10% margin")
+    if not ok:
+        fails.append("H11")
+    for d, u in C["duty_util"].items():
+        close(f"T4 duty {float(d):.2f} mean util / 100d", float(np.mean(u)) / (100 * float(d)), 1.0, 0.05)
+else:
+    print("skip results/t4.json not present")
 
 print(f"\n{'ALL OK' if not fails else f'{len(fails)} FAILED'}")
 sys.exit(1 if fails else 0)

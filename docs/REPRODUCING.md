@@ -236,6 +236,43 @@ doing real GPT-2 training — reads **0.2% util / 8.9 W instant**, close to the
 idle floor, while its 1-second average (17.9 W) and memory (4,061 MB, same model
 loaded) still tell the truth.
 
+## 9a. Data-centre replication on Kaggle (T4) — H10, H11
+
+The pre-registered T4 test (PREREG Amendment 3) and the post-hoc duty sweep each run as one
+script on any NVIDIA GPU with NVML, and were run on Kaggle's free "GPU T4 x2" machines:
+
+1. Create a private Kaggle notebook, accelerator **GPU T4 x2**, internet on.
+2. Copy `kaggle/phase_sweep/sweep.py` and `kaggle/duty_sweep/duty_sweep.py` into the
+   notebook's working directory and run `python sweep.py`, then `python duty_sweep.py`
+   (about 28 minutes in all on two T4s). Outputs: `sweep_summary.json`,
+   `samples_gpu0.csv`, `samples_gpu1.csv`, `duty_sweep.json`, `duty_samples.csv`.
+3. Analyse them, on Kaggle or after downloading:
+
+   ```bash
+   python scripts/analyze_t4.py --t4-dir <outputs> --laptop-dir data/sample \
+       --out t4_full.json --compact results/t4.json --fig-dir figures
+   ```
+
+   This prints the H10 and H11 verdicts, the refresh and window fits, and the compact
+   JSON with its sha256.
+
+The reference run (18 Dec 2026, driver 580.178.04) gave: H10 failed (mean utilisation
+46.5–52.5% at every offset and period), H11 held (energy vs integrated power, max 9.3%,
+mean 3.0%), utilisation refresh 203 ms with ρ ≈ 1. Its raw CSVs stay in the private
+Kaggle output; `results/t4.json` is the summary, and `python scripts/analyze_t4.py
+--fig-from results/t4.json --laptop-dir data/sample --fig-dir figures` redraws Fig. 8
+from it alone.
+
+## 9b. Model, growth lens and the number check
+
+```bash
+python scripts/model_sampling.py   # coverage model P1–P5 → results/model_sampling.json, Figs 5–6
+python scripts/geo_growth.py       # growth and Asia-Pacific arithmetic → results/geo_growth.json, Fig 7
+python scripts/check_numbers.py    # recompute everything and compare with results/ (no GPU, < 1 min)
+```
+
+`check_numbers.py` is what CI runs on every push; it prints `ALL OK` or lists what moved.
+
 ## 10. Hardware notes
 
 - **NVML** requires an NVIDIA GPU and driver; `pynvml` ships no binaries. The

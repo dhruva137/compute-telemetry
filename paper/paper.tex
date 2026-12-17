@@ -1,103 +1,314 @@
-% ==== FINAL PAPER - "Can a GPU's own counters tell you it is training?" ====
-% Paper body. Compile via report.tex (standalone wrapper), or paste into any
-% shared Overleaf template. All nine cite keys resolve against paper/refs.bib.
-% Tone: no overselling; claims scoped to one laptop GPU, one driver, three
-% repeats and an exploratory detector; pre-registered failures stated as
-% plainly as successes; structure: 1 Research question, 2 Evidence and method,
-% 3 Expected contribution and limitations.
+% ==== FINAL PAPER ====
+% Body only; compile through report.tex (pdflatex, bibtex, pdflatex x2).
+% Every number below is recomputed by scripts/check_numbers.py or read from
+% results/*.json; the source of each is named in the text or a caption.
+
 \begin{abstract}
-Governments increasingly pay for, or restrict, compute based on what it is used for. India's IndiaAI Mission covers close to the full cost of compute for foundation-model builders but about 40\% for most other users, so checking which work ran is worth real money. A common proposal is to read a GPU's built-in telemetry and classify the workload from it. I built a low-cost testbed to test how easily those readings can misrepresent the work. On a laptop GPU, the counters refresh only about every 500\,ms. The same work, timed against that refresh, showed anywhere from 0\% to 94\% utilisation and 9 to 91\,W of instant power, while one-second average power held between 45 and 53\,W. In an exploratory test, a classifier trained on earlier runs caught 93.3\% of normal-training windows but only 0--6.7\% of windows from training timed around the refresh, though that timing cut training speed by about 75\%. The averaged reading was reduced, not eliminated. I recommend that programmes which pay or permit compute by type of use not accept operator-read utilisation or instant power as evidence of what work ran; they should require energy measured over time, or an independent meter.
+Compute policy is moving from counting chips to checking what they are used for. India's IndiaAI Mission, China's city compute vouchers and proposed US export rules all lean, sooner or later, on a GPU reporting facts about itself. The cheapest such facts are the vendor's own telemetry counters. I ask how far an operator who controls only software can make those counters misdescribe the work, and I reduce the answer to one number per counter: its \emph{coverage}~$\rho$, the share of each refresh period that the counter actually looks at.
+
+On a laptop RTX~5050, utilisation and instant power refresh every 500\,ms and look at only about 100\,ms of it ($\rho\approx0.2$). The same fixed work, shifted in time, read anywhere from 0\% to 94\% utilisation and 9 to 91\,W, and a detector that caught 93\% of normal training windows caught 0--7\% of training timed to the refresh, at a cost of about 75\% of throughput. A short model explains this: a counter with coverage $\rho$ can be made to read idle for any load with duty cycle $d\le1-\rho$, can overstate light work by up to $1/\rho$, and cannot be fixed by randomising when the verifier reads it. It can be fixed by randomising where the counter looks, or by a counter that misses nothing.
+
+I then ran the same test, pre-registered, on two data-centre Tesla~T4s. There the blind spot does not exist: utilisation refreshes every 203\,ms and misses nothing ($\rho\approx1$), so a 50\%-duty load read 46--53\% at every start offset and every period, and the energy counter, broken on the laptop, agreed with integrated power within 9.3\%. Coverage is a property of a particular counter on a particular chip and driver, so it has to be measured, and I release a kit that measures it in about half an hour on free cloud GPUs.
+I set this against how fast compute is growing (new capacity doubling every nine months) and close with what programmes, vendors and researchers should ask for.
 \end{abstract}
 
-\section{Research question}
-This paper asks whether a cheap, local testbed can produce evidence about what a GPU was used for, and how easily the most common evidence, the GPU's own telemetry, can be made to say something false.
+\section{Introduction}
+\label{sec:intro}
 
-The question matters because compute policy is moving from counting chips to checking their use. Three examples show the range:
+Most proposals for governing AI compute assume, somewhere, that a chip can tell an honest story about itself. Export rules want chips to report where they are \cite{mittr2026}. Training-run verification wants them to report what they computed \cite{shavit2023}. A growing set of subsidy programmes wants them to report what kind of work they did, because the subsidy depends on it. This paper is about the cheapest and most widely available version of that story: the telemetry counters every NVIDIA GPU already exposes through its management library, NVML.
 
-\begin{itemize}
-\item \textbf{India.} The IndiaAI Mission makes over 38,000 GPUs available through empanelled cloud providers, reimbursing use after the fact. Foundation-model builders have had close to 100\% of their bills covered; most other users receive about 40\% \cite{theprint2026,outlook2026}. A provider or user who can make one kind of work look like another stands to gain the difference.
-\item \textbf{China.} Several cities issue compute vouchers to small firms. Shenzhen covers up to half of a contract, capped at ¥10 million, and national plans aim for usage-based billing of public compute by 2028 \cite{tomshw2026,chinadaily2026}. Billing by use requires trusting some measure of use.
-\item \textbf{United States.} The proposed Chip Security Act would require location verification for exported advanced chips \cite{mittr2026}. Location is a different question from workload type, but it rests on the same idea: that the hardware can report facts about itself that a regulator can trust.
-\end{itemize}
+I write from Bengaluru, and the case I have most in mind is my own country's. The IndiaAI Mission has onboarded about 38,000 GPUs through private cloud providers, offers them at an average of about \rupee65 per GPU-hour, and has an outlay of \rupee10,371.92\,crore over five years \cite{pib2025}. Foundation-model builders have had close to the whole bill covered; most other users get about 40\% \cite{theprint2026,outlook2026}. At the quoted rate, keeping all 38,000 GPUs busy for a year would cost about \rupee2,164\,crore, slightly more than the mission's average annual outlay of \rupee2,074\,crore. The budget binds, so \emph{which} use gets paid for matters, and a programme officer has to decide what evidence of use to accept. China's cities face the same question with compute vouchers: at least 22 provincial regions have announced \yuan1.53\,billion of them, and Wuhan and Chengdu now fund pools of \yuan100\,million a year each \cite{chinadailyhk2026}. Billing by use requires trusting a measure of use.
 
-The intended reader is programme staff at a body like the IndiaAI Mission, who must decide what evidence to accept before paying a compute subsidy. The narrow question for them: \emph{if an operator gives you GPU telemetry as proof of the work done, how much should you trust it?}
+NVML telemetry is the obvious candidate. It is free, already collected by every cloud provider, and recent work reports that it carries a great deal of information: Rahman and Tajdari detect training from nine NVML counters with 98\% accuracy across nine GPU types \cite{rahman2026}. Others are wary. Gargiulo and Kulp argue the readings can be spoofed by whoever controls the machine \cite{gargiulo2026}; Poynting argues that evasion should be the baseline assumption and proposes reading telemetry at secret random times \cite{poynting2026}.
 
-\subsection*{Background}
-NVIDIA GPUs expose telemetry through a software interface called NVML. It reports, among other things, \emph{utilisation} (the share of recent time the GPU was busy) and \emph{power}. Recent work suggests these readings carry a lot of information. Rahman and Tajdari report 98\% accuracy in detecting training from nine NVML counters sampled once per second, across nine GPU types \cite{rahman2026}. Others are more cautious. Gargiulo and Kulp measure power with an external probe on an H200 and argue that NVML readings can be spoofed by whoever controls the machine \cite{gargiulo2026}. Monfared and colleagues propose timing and memory challenges that do not rely on vendor counters at all \cite{monfared2026}. Poynting argues that evasion should be assumed as the baseline, and proposes that verifiers sample telemetry at secret, random times \cite{poynting2026}.
+This paper sits between those positions and makes them quantitative. Its question is narrow: \emph{if an operator who controls only software wants the counters to misdescribe the work, how far can they go, what does it cost, and which counters resist?}
 
-What is missing is a simple, reproducible measurement of \emph{how} the common readings fail, and what it costs to make them fail. That is the gap this testbed fills.
-
-\section{Evidence and method}
-\subsection{Setup}
-The testbed is deliberately modest: one consumer laptop GPU (an NVIDIA RTX 5050, a 75\,W part), one driver (591.59), and GPT-2 small, a 124-million-parameter language model, trained in PyTorch. Telemetry was read through NVML. Every experiment was pre-registered: prediction and pass/fail rule written down before data collection, design changes filed as dated amendments. The exception is the detector-transfer test in Result 2, which is labelled exploratory throughout. Where a pre-registered prediction failed, this paper says so. The main matrix produced 32 runs out of 33 planned; the missing run died silently and is logged as lost. Code, logs, pre-registrations and raw traces are public at \url{https://github.com/dhruva137/compute-telemetry}.
-
-\subsection{Result 1: the counters refresh slowly, and timing changes what they show}
-This finding is mechanical. On this GPU, NVML's utilisation and instant-power readings update roughly every 500\,ms (measured medians: 500.05--500.23\,ms across the power, utilisation and clock channels); between updates, the reported value does not change, whatever the GPU is doing.
-
-To see what that allows, I kept the amount of work fixed and changed only \emph{when} each burst of work started, relative to the counter's refresh --- ten phase offsets, spanning one full refresh cell. If a burst fell between refreshes, the GPU looked idle. If it straddled a refresh, it looked busy. Across the sweep:
-
-\begin{itemize}
-\item reported utilisation ranged from \textbf{0.00\% to 94.10\%};
-\item reported instant power ranged from \textbf{9.11 to 91.15\,W}, against an idle draw of 4.16\,W;
-\item one-second average power ranged from \textbf{45.05 to 53.14\,W}, around a true mean of 48.13\,W.
-\end{itemize}
-
-The work was identical in every phase. Only the snapshot readings moved. At the quietest phases the utilisation channel read 0.00\% and instant power fell to 9.11\,W, which passes for idle at a glance --- but not on paper: the idle draw was 4.16\,W, so the instant reading stayed 4.95\,W above it and failed the 3\,W margin I had pre-registered for ``indistinguishable from idle''. A verifier holding the idle reference could still tell. The averaged channel was harder to fool: even at the quietest phase it carried 92.98\% of the true above-idle power. In this synthetic sweep the snapshot channels could be swung across their whole range while the work stayed fixed; the average kept its account of the energy.
-
-\subsection{Result 2: a standard detector misses timed training (exploratory)}
-The second test asked whether the timing blind spot matters for real workload classification. I took a detector in the style of the published ones (logistic-regression and random-forest models, trained on the 32-run matrix) and applied it, unchanged, to six later runs of GPT-2 training: three normal, three timed around the refresh, 120 seconds each. Each run yields five 60-second windows, fifteen per condition. On the matrix itself, leave-one-run-out scoring caught held-out normal-training windows 100.00\% of the time (logistic regression) and 96.30\% (random forest). Those rates are the pre-registered main result. The live transfer is the exploratory part. There the picture changed:
-
-\begin{itemize}
-\item \textbf{normal training}: flagged in 14 of 15 windows (93.3\%);
-\item \textbf{training timed around the refresh}: flagged in 0 of 15 windows by the random forest (0.0\%), and in 1 of 15 by the logistic regression (6.7\%).
-\end{itemize}
-
-The random forest missed all five windows in each of the three repeats; the logistic regression's single catch sat in the repeat where the timing had drifted. This live test was not pre-registered, so read it as a sign that the weakness exists on this hardware, not as a benchmark of any specific detector.
-
-One of my own advance predictions failed here. I had expected the all-counter detector to catch timed training anyway, because in the matrix, training filled about 6.5\,GB of GPU memory against about 2.7\,GB for inference (non-degraded runs). The live configuration loaded the same model in both modes, 4061\,MB either way, so the memory tell was absent, and the remaining power and utilisation features, blurred by the timing, were not enough. I retire the claim that memory counters rescue such detectors.
-
-What the counters saw in the timed runs: mean utilisation read 0.23\% and 0.04\% in two of the three repeats, indistinguishable from idle, but 22.51\% in the third, where some work units overran the 200\,ms window they were meant to fit inside, a failure mode the pre-registration had anticipated; the utilisation sub-criterion (at most 10\%) therefore passed two of three repeats. Instant power sat 3.78 and 3.49\,W above idle in those two repeats, and 14.09\,W above in the drifted one. The one-second average behaved differently. Timed training pushed it to 3.55, 3.64 and 3.77 times idle: above idle, but under the pre-registered four-times-idle bar in every repeat, so the average-power criterion failed three times out of three. The integrating average was reduced, not eliminated. The average is honest: the evader really was doing about a quarter of the work. It is just not, on its own, a bright line between slow training and no training. Of the pre-registered criteria for the timed runs, only the throughput-cost bar passed in all three repeats.
-
-Evasion was expensive, and measurably so. Normal training processed 8.05--8.48 micro-batches per second; timed training processed 2.00. The throughput cost was 75.12\%, 75.92\% and 76.44\% across the three repeats, about 75\% on average, and all three cleared the pre-registered bar of at least 40\%. An operator hiding work this way throws away about three-quarters of the machine's throughput to do it.
-
-\subsection{Why secret random sampling does not fix this}
-Poynting's proposal, sampling at secret random times, is designed to stop an evader who knows when the verifier will look \cite{poynting2026}. It does not help here. If the counter itself refreshes only every 500\,ms, then reading it at a random moment still returns the last refreshed value. Randomising the reader cannot recover what happened between refreshes; the evader never needed to know when the verifier would look, because the counter itself only looks about twice a second. The weakness is in what the counter measures, not in when it is read.
-
-\subsection{Data-centre replication}
-A full replication on data-centre hardware is prepared but had not been run before submission: \texttt{kaggle/phase\_sweep} contains everything needed to repeat the timing experiment on an NVIDIA T4, a common data-centre GPU available on Kaggle. The findings above are therefore scoped to one consumer laptop GPU and one driver, and the timing blind spot is established only on that hardware. The replication matters precisely because refresh behaviour is documented differently across server-class GPUs and driver versions: a faster refresh would shrink the window in which work can hide, and a slower one would widen it. Until it runs, the size of the blind spot should be treated as hardware-specific.
-
-\section{Expected contribution and limitations}
-\subsection{What this means for policy}
-Three practical points follow for anyone deciding what evidence to accept.
-
-\textbf{Snapshot readings are weak evidence.} Utilisation and instant power show what the GPU was doing at one moment, and an operator can choose which moments those are. They are useful for monitoring cooperative users, but not for checking claims where money depends on the answer.
-
-\textbf{Readings that add up over time are stronger --- but not ungameable.} In the synthetic sweep, the one-second average barely moved while the snapshots swung across their full range. In the live training runs, the same average rose to 3.55--3.77 times idle: above idle, but below the four-times bar I had pre-registered, so the pre-registered test on it flagged nothing. Timing reduced the averaged evidence; it did not erase it. A verifier should want the accumulating readings, energy over a whole billing period above all, and should not treat them as impossible to game.
-
-\textbf{Cost matters, but may not deter.} Hiding training this way cost about 75\% of training speed on this testbed, in every repeat. That makes evasion look uneconomic. But where the subsidy gap is wide, as with IndiaAI's near-100\% versus 40\%, a slower run that is mostly paid for by the state can still be worth hiding. A verifier should not rely on evasion being too expensive to bother with.
-
-\subsection{Recommendation}
-\emph{For IndiaAI Mission programme staff, and any funder or regulator that pays or permits compute by type of use:} do not accept GPU utilisation or instant-power readings, collected by the operator, as evidence of what work ran. Where the type of work matters for payment or compliance, require either:
+\paragraph{Contributions.}
 \begin{enumerate}
-\item energy readings that accumulate over time, with the raw counter values rather than processed summaries; or
-\item an independent power meter that the operator does not control.
+\item \textbf{A measured blind spot} (\S\ref{sec:blindspot}). On a laptop GPU, identical work read 0--94\% utilisation and 9--91\,W instant power depending only on when it ran, while the one-second average held at 45--53\,W.
+\item \textbf{A one-parameter model} (\S\ref{sec:model}). A counter that refreshes every $T$ and looks at a window $w$ has coverage $\rho=w/T$. Five short propositions give what a timed workload can hide ($d\le1-\rho$), inflate (up to $1/\rho$), what hiding costs (at least $\rho$ of throughput), and which defences work. Fitted post hoc to the laptop, $\rho=0.195$ for utilisation and $0.205$ for power.
+\item \textbf{A detector stress test} (\S\ref{sec:detect}). Pre-registered results on a 32-run matrix, plus an exploratory transfer in which timed training passed a matrix-trained detector at 0--7\% detection.
+\item \textbf{A pre-registered replication on data-centre GPUs} (\S\ref{sec:t4}), which did not reproduce the blind spot. The weakness is a measurable property of a counter, not of GPUs in general.
+\item \textbf{A growth lens} (\S\ref{sec:growth}). New AI compute is doubling about every nine months. Any check that scales with audit effort, or that relies on absolute power thresholds, decays on a clock that can be written down.
 \end{enumerate}
-Telemetry-based detectors remain useful as an initial filter, but a finding of ``no training detected'' from operator-read snapshots should not be treated as proof. On this one-GPU testbed, exactly such snapshots came from real training runs.
 
-\subsection{Limitations}
-This is a small study. It used one consumer GPU and one driver. Data-centre GPUs may refresh their counters differently; the prepared T4 replication had not run before submission, so the timing blind spot is established here only on consumer hardware. The detection result is exploratory, uses a simpler classifier than the published detectors, and rests on fifteen windows per condition. The pre-registered criteria for the timed runs mostly failed: the average-power test in all three repeats, the utilisation test in one of three; only the throughput-cost bar passed throughout. The testbed does not consider an operator who modifies the driver or firmware, which would make all software readings unreliable. Nor does it test whether accumulated energy counters can themselves be tampered with --- and on this hardware the accumulated-energy counter was unusable outright: over the idle runs it implied roughly 430--540\,W of draw against a measured 4--4.3\,W, so every energy figure in this study is an integral of the one-second average power instead. Finally, I could not find public detail on how IndiaAI currently verifies the use of subsidised GPUs, so the policy section describes a risk rather than a documented failure.
+\paragraph{Not claimed.} I do not claim that NVML is useless, that any deployed programme has been fooled, or that the laptop numbers transfer to data-centre parts (\S\ref{sec:t4} shows they did not, for one part). The operator in this paper changes only software timing; tampering with the driver or firmware is out of scope and would defeat every software reading.
 
-\subsection{Next steps}
-The most useful follow-ups are: running the same sweep on several data-centre GPUs, starting with the prepared T4 kit; testing whether accumulated energy counters can be faked, and what operator-independent metering would cost at data-centre scale; and asking programme operators, starting with IndiaAI's empanelled providers, what evidence they actually collect today.
+\section{Background and related work}
+\label{sec:related}
 
+\paragraph{Telemetry-based detection.} Rahman and Tajdari classify training versus other work from once-a-second NVML counters \cite{rahman2026}. Monfared and colleagues propose timing and memory challenges that do not rely on vendor counters \cite{monfared2026}. Shavit's framework for verifying large training runs assumes chip-level logging that is trustworthy by construction \cite{shavit2023}; this paper studies what the logging available today does under pressure.
 
-% ---- References (adapt to template style) ----
-% rahman2026: Rahman & Tajdari, arXiv:2606.19262. https://arxiv.org/abs/2606.19262
-% gargiulo2026: Gargiulo & Kulp, arXiv:2609.00309. https://arxiv.org/abs/2609.00309
-% monfared2026: Monfared, Ganji, Holcomb & Tajik, arXiv:2602.09369. https://arxiv.org/abs/2602.09369
-% poynting2026: Poynting, "Whitebox evasion is the baseline for GPU workload...", LessWrong, 28 Jul 2026. https://www.lesswrong.com/posts/Jqb8Ev6hRgPqX8fGa/whitebox-evasion-is-the-baseline-for-gpu-workload
-% theprint2026: https://theprint.in/tech/indiaai-mission-9-model-builders-get-rs-1058-cr-of-govts-compute-subsidy-researchers-only-rs-10-cr/3076401/
-% outlook2026: https://www.outlookbusiness.com/artificial-intelligence/govt-offers-100-compute-subsidy-for-foundational-ai-model-development
-% tomshw2026: https://www.tomshardware.com/tech-industry/artificial-intelligence/china-subsidizes-ai-computing-for-small-domestic-companies-computing-power-vouchers-spread-across-multiple-chinese-cities
-% chinadaily2026: https://www.chinadaily.com.cn/a/202604/03/WS69cf50c3a310d6866eb419e5.html
-% mittr2026: https://www.technologyreview.com/2026/11/12/1148483/nvidia-chip-tracking/
+\paragraph{Physical power.} A parallel line of work reads power outside the GPU. Gargiulo and Kulp use an external probe on an H200 \cite{gargiulo2026}. Kimpson, Baker and Graham detect training in data-centre power traces \cite{kimpson2026detect} and analyse how far power draw can bound covert compute \cite{kimpson2026analogue}; Kimpson verifies declared workloads from GPU supply current \cite{kimpson2026supply}; Parshall looks for dark compute from the grid side \cite{parshall2026}. These approaches take the measurement out of the operator's hands, which is where \S\ref{sec:recs} ends up too.
+
+\paragraph{Power smoothing.} Choukse and colleagues describe firmware and software that flatten training's power swings to protect the grid \cite{choukse2025}. Flattening also removes the swings a power-based detector looks for. My original pre-registered question was exactly this (\S\ref{sec:detect}).
+
+\paragraph{Closest prior work.} Yang, Adamek and Armour showed that \texttt{nvidia-smi}'s power reading on A100 and H100 covers only about a quarter of runtime: a 25\,ms window in every 100\,ms \cite{yang2023}. Their concern was energy accounting for HPC users. This paper takes the same observation into an adversarial setting, measures it for utilisation as well as power, turns it into hide and inflate bounds, and tests whether it fools a detector.
+
+\section{Threat model}
+\label{sec:threat}
+
+\begin{itemize}
+\item \textbf{Operator.} Runs the workload and the machine. Controls user-space software, including when kernels launch. Does \emph{not} modify the driver, firmware or hardware.
+\item \textbf{Verifier.} Receives NVML readings, possibly at times of its choosing or at secret random times, and decides what kind of work ran, or how much.
+\item \textbf{Two goals.} \emph{Hide}: make real work read as idle or as a cheaper category. \emph{Inflate}: make light work read as heavy, for example to bill a subsidy for more use than occurred. In a subsidy programme, inflation is often the more tempting of the two.
+\end{itemize}
+
+\section{Testbed and pre-registration}
+\label{sec:setup}
+
+\paragraph{Hardware and software.} One laptop RTX~5050 (75\,W), driver 591.59, Windows~11, Python 3.13, PyTorch 2.10 (CUDA 12.8). The workload is GPT-2 small (124M parameters, random initialisation) on WikiText-2, in training, inference and idle conditions. Telemetry was read through NVML at about 100\,Hz.
+
+\paragraph{Pre-registration.} Predictions and pass rules were written in \texttt{PREREG.md} before the main data, with three dated amendments; every hypothesis H1--H11 is listed with its outcome in Appendix~\ref{app:ledger}. \emph{A caveat on timing.} The registration times are hand-written. Auditing the repository for this version, I compared them with the run files' timestamps. Those place the probe and pilot runs before the time written on the pre-registration, the first four main runs before Amendment~1, and the first live pair before Amendment~2. Nothing in the files shows whether the text was written before or after those runs, so the order cannot be verified. I therefore report both thresholds wherever an amendment changed one, and treat the live detector test (H9) as exploratory. The full audit is in \texttt{RUNLOG.md}. Amendment~3, the T4 replication, was in the repository's first public commit, about 80 minutes before the T4 run reported here began, so its order can be checked from the commit history; that makes it the cleanest pre-registered test in the paper.
+
+\paragraph{Openness.} Code, pre-registration, run log, processed results and figures are at \url{https://github.com/dhruva137/compute-telemetry}; the raw laptop traces are a release asset. The T4 traces stay in the run's private Kaggle output; their summary is \texttt{results/t4.json}, and the kit in \texttt{kaggle/} regenerates them in about half an hour. The headline numbers are recomputed from them on every commit by \texttt{scripts/check\_numbers.py}.
+
+\section{The blind spot}
+\label{sec:blindspot}
+
+\paragraph{The counters refresh slowly.} A phase-coherence fit to the times at which each channel's value changes gives a refresh period of 500.13--500.14\,ms for utilisation, both power channels and the SM clock (coherence 0.97--0.98). Between refreshes the reported value does not move.
+
+\paragraph{Same work, different story.} In the S1 sweep I held the work fixed (a 50\%-duty matrix-multiply load at exactly 2\,Hz) and changed only its start offset, in ten steps across one refresh period, for 12\,s each. Figure~\ref{fig:blindspot} shows the result. Utilisation read anywhere from 0.00\% to 94.10\%. Instant power read 9.11 to 91.15\,W against an idle draw of 4.16\,W. The one-second average held between 45.05 and 53.14\,W around a true mean of 48.13\,W. At the quietest phases the work was invisible to utilisation and nearly invisible to instant power; the averaged channel kept its account of the energy.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/fig1_timing_blindspot.png}
+\caption{Same fixed work at ten start phases. Left: reported utilisation. Right: instant and one-second average power. Source: \texttt{results/results.json}, S1 sweep.}
+\label{fig:blindspot}
+\end{figure}
+
+\paragraph{How it was found.} Not by design. In the instrument probe, a load driven at 2\,Hz happened to read 0\% utilisation and 9.4\,W instant power while the average channel read 43.5\,W. The S1 sweep was added to test that accident. I mention this because the effect is easy to stumble on, which suggests others will too.
+
+\section{A one-parameter model}
+\label{sec:model}
+
+\subsection{Set-up}
+Model a counter as refreshing at times $t_k=kT+\phi$. At each refresh it publishes the fraction of a window of length $w\le T$, ending at $t_k$, during which the GPU was busy (for power, the mean power over that window, which is affine in the same fraction). Between refreshes it repeats the last value. Its \textbf{coverage} is
+\[
+\rho \;=\; \frac{w}{T}\in(0,1].
+\]
+A counter with $\rho=1$ is gap-free: every instant of busy time lands in some window. The operator runs a load with duty cycle $d$ at the counter's own period $T$, as one contiguous burst of length $dT$ per period, at a phase of its choosing, with timing error up to $g$ on each side.
+
+\subsection{Propositions}
+\begin{description}
+\item[P1 (hide).] There is a phase at which every published reading is zero if and only if $w\le(1-d)T$, that is
+\[
+d \;\le\; 1-\rho \qquad\text{(with timing error $g$: } d\le 1-\rho-2g/T\text{).}
+\]
+Each window must fall inside the idle gap of length $(1-d)T$, which is possible exactly when the window fits; timing error shrinks the usable gap by $2g$.
+\item[P2 (inflate).] The largest reading is $\min(1,\,d/\rho)$, obtained by placing the burst inside the window. Reported utilisation can therefore exceed true utilisation by a factor of at most $1/\rho$.
+\item[P3 (cost).] Hiding requires $d\le1-\rho$, so the operator gives up at least a fraction $\rho$ of throughput, and more with timing error, guard bands, or work units that do not divide the burst evenly.
+\item[P4 (reading at random times does not help).] If every published value is zero, every schedule of reads, secret or not, returns zero. The verifier's randomness acts on \emph{when the value is read}; the weakness is in \emph{what the value covers}.
+\item[P5 (randomising the window does help).] If instead the counter places its window uniformly at random in each period, independently, then the expected reading equals $d$ whatever phase the operator chooses, and one refresh misses the whole burst with probability $\max(0,\,1-d-\rho)$. Over $n$ refreshes the chance that every reading is idle is $\max(0,\,1-d-\rho)^n$.
+\end{description}
+For P5: with the window's start uniform on a circle of length $T$, the window avoids a burst of length $dT$ only if it lies entirely in the gap, a set of starts of measure $\max(0,(1-d)T-w)$; unbiasedness follows because each instant is covered with probability $\rho$ and the reading divides by $w=\rho T$. A gap-free counter makes P1 impossible for any $d>0$. The only lever left is to do less work, which is not evasion.
+
+\subsection{Fit to the laptop}
+Fitting the window model to the ten S1 phase means, post hoc, gives $w=97.5$\,ms for utilisation (RMSE 0.58 percentage points) and $w=102.5$\,ms for power (RMSE 2.55\,W), so $\rho_{\text{util}}=0.195$ and $\rho_{\text{power}}=0.205$ (Figure~\ref{fig:model}, left). As a check that does not use the fit, the longest runs of zero readings in the probe (100--200\,ms) are consistent with the 202.5\,ms idle gap that $T-w$ predicts for the 2\,Hz probe.
+
+By P1--P3, a utilisation reading on this laptop can hide any load up to 80.5\% duty, can overstate light work by up to 5.1$\times$, and costs an evader at least 19.5\% of throughput. Table~\ref{tab:rho} sets this beside the A100/H100 power window reported by Yang et al.\ \cite{yang2023} and the T4.
+
+\begin{table}[t]
+\centering
+\caption{Coverage and what it allows (P1--P3). RTX 5050 rows are post-hoc fits to this testbed; the A100/H100 row uses the 25\,ms window per 100\,ms reported in \cite{yang2023}; the T4 row is from \S\ref{sec:t4}.}
+\label{tab:rho}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Counter & $w$ & $T$ & $\rho$ & hide if $d\le$ & inflate up to \\
+\midrule
+RTX 5050 utilisation & 97.5\,ms & 500\,ms & 0.195 & 0.805 & 5.1$\times$ \\
+RTX 5050 instant power & 102.5\,ms & 500\,ms & 0.205 & 0.795 & 4.9$\times$ \\
+A100/H100 power \cite{yang2023} & 25\,ms & 100\,ms & 0.25 & 0.75 & 4$\times$ \\
+Tesla T4 utilisation & $\ge T$ & 203\,ms & $\approx$1 & none & 1$\times$ \\
+Any gap-free counter & $T$ & $T$ & 1 & none & 1$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/fig5_window_model.png}
+\caption{Left: S1 phase means with the fitted 97.5\,ms window. Right: largest load that can read idle (P1) and largest inflation (P2) against duty, for timing error of 0, 25 and 50\,ms. Post hoc. Source: \texttt{results/model\_sampling.json}.}
+\label{fig:model}
+\end{figure}
+
+\paragraph{A post-hoc check against the live runs.} The live evader (\S\ref{sec:detect}) was designed before the model, and conservatively: a 200\,ms burst per 500\,ms period, which with this workload's micro-step of about 108--137\,ms fits only one training micro-step per period. It lost 75\% of throughput. The model says an evader with a 25\,ms guard band could have used a 352.5\,ms burst, two micro-steps per period, and lost about 52\% (27.5\% with the faster micro-step estimate). The measured 75\% is an upper bound on what evasion costs here, not its price.
+
+\section{What a detector sees}
+\label{sec:detect}
+
+\subsection{Pre-registered matrix}
+The main matrix (32 completed runs of 33 planned; one died silently and is logged as lost) crossed idle, three inference modes, plain training, and training with a power-smoothing filler in the style of \cite{choukse2025} at strength $k\in\{0,0.25,0.5,0.75,1\}$, three repeats each. Telemetry was cut into 60\,s windows at a 15\,s hop. Two detectors were pre-registered: \textbf{Detector~A}, a spectral test for the periodic communication cadence of synchronised training (threshold at the 99th percentile of null windows), and \textbf{Detector~B}, logistic regression and random forest on all counters, scored leave-one-run-out. Table~\ref{tab:detect} gives the results.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Pre-registered results on the 32-run matrix. Detection is the share of training windows flagged; held-out null false-positive rates were 1--4\%. ``Clean'' excludes windows hit by a thermal cooldown pause. Source: \texttt{results/results.json}.}
+\label{tab:detect}
+\begin{tabular}{@{}p{0.42\linewidth}p{0.52\linewidth}@{}}
+\toprule
+Prediction & Result \\
+\midrule
+H1 default power channel is low-pass & \textbf{Held.} A 1\,Hz swing passed at 7.5\% of the 0.25\,Hz response; the instant channel passed it in full. \\
+H2 Detector A on instant power, $k=0$, $\ge95\%$ & \textbf{Failed.} 33.3 / 37.0 / 40.7\% (20 / 30 / 60\,s spectral segments); clean windows 44.4 / 55.6 / 61.1\%. \\
+H3 detection falls with $k$, $\le50\%$ at $k=1$ & 0\% at $k=1$ in every variant; strictly monotone only for 20\,s segments (33, 15, 7, 4, 0\%). A floor effect, since H2 failed. \\
+H4 smoothing costs energy & \textbf{Held.} At $k=1$: +28.74\% energy per step, $-3.77\%$ throughput. \\
+H5 all-counter detector survives smoothing & \textbf{Held.} AUC 1.0 at $k=1$, but memory alone gives AUC 1.0; without memory, logistic regression catches 18.5\% of plain training, and power alone 0\%. \\
+H6 instant beats averaged channel for Detector A & \textbf{Reversed.} Averaged: 85--89\% at $k=0$ (100\% on clean windows); instant: 33--41\%. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two lessons carry forward. The all-counter detector's success rested on memory: training used about 6.5\,GB against about 2.7\,GB for inference, and that alone separated them. And the averaged power channel was the better signal, the reverse of my prediction. Both point the way the model does: integrated quantities are harder to bend than snapshots.
+
+\subsection{Timed training against a trained detector (exploratory)}
+Amendment~2 added six live GPT-2 training runs of 120\,s each: three normal, and three timed so that each micro-step ran inside the counter's blind part of the period. I applied the matrix-trained Detector~B to them unchanged (Figure~\ref{fig:detect}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{../figures/fig2_detection.png}
+\caption{Matrix-trained detectors applied unchanged to live runs (exploratory, H9); 15 windows per condition. Source: \texttt{results/live.json}.}
+\label{fig:detect}
+\end{figure}
+
+Normal training was flagged in 14 of 15 windows (93.3\%) by both models. Timed training was flagged in 0 of 15 windows by the random forest and 1 of 15 by logistic regression (6.7\%). Without memory features the timed runs still scored 0\%, and with power features alone, also 0\%. I had predicted that memory would give the timed runs away. It did not, because both live modes loaded the same model and used 4,061\,MB, and I retract that prediction.
+
+What the counters showed for the timed runs: utilisation 0.23\% and 0.04\% in two repeats but 22.51\% in the third, where some micro-steps overran the burst, a drift risk that Amendment~2 had named. Instant power sat 3.78 and 3.49\,W above idle in the first two and 14.09\,W in the third, so it failed the original 3\,W margin for ``indistinguishable from idle'' in all three and met the later 8\,W margin in two. The one-second average rose to 3.55--3.77 times idle, under the pre-registered four-times bar in every repeat: reduced, not erased. Normal training ran 8.05--8.48 micro-steps a second and timed training 2.00, a throughput cost of 75.12, 75.92 and 76.44\% (Figure~\ref{fig:cost}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\linewidth]{../figures/fig3_evasion_cost.png}
+\caption{Throughput lost by the timed evader in each repeat (H8). Source: \texttt{results/live.json}.}
+\label{fig:cost}
+\end{figure}
+
+\section{Defences}
+\label{sec:defences}
+
+Figure~\ref{fig:defences} puts P4 and P5 side by side. Against a phase-locked evader, reading at secret random times leaves the chance that every reading looks idle at exactly 1, however long the verifier watches. Moving the randomness into the counter, so that each refresh looks at a random part of its period, makes that chance fall geometrically. For the laptop's utilisation counter and a 25\%-duty load, one refresh misses with probability 0.555 (simulation: 0.558), and one second of readings with probability 0.31; for a 50\%-duty load, 0.093. For the A100/H100 power window, with ten refreshes a second, a 25\% load escapes one second of readings with probability 0.001, and a 50\% load with probability about $10^{-6}$. A contiguous burst is the evader's best shape against a randomised window; splitting it only makes it easier to catch.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{../figures/fig6_defences.png}
+\caption{Chance that every reading over $t$ seconds looks idle, for a phase-locked evader. Reader-side randomisation (P4) stays at 1; counter-side randomisation (P5) decays. Post hoc. Source: \texttt{results/model\_sampling.json}.}
+\label{fig:defences}
+\end{figure}
+
+The simplest defence is a counter with $\rho=1$, and the most useful of those is an energy counter, which adds up everything. On the laptop the energy counter was broken outright: at idle it implied 430--541\,W against a measured 4.2\,W, so every energy figure in this paper's laptop results is an integral of the one-second average power instead.
+
+\section{Replication on data-centre GPUs}
+\label{sec:t4}
+
+The laptop result raises the obvious question: is this a quirk of one consumer chip, or how NVML behaves in general? I wrote the test down before running it (H10 and H11 in Appendix~\ref{app:ledger}) and ran it on Kaggle's free ``GPU T4\,x2'' machines: two Tesla~T4s, driver 580.178.04, PyTorch 2.11, 28 minutes in all. The kit fits each counter's refresh period, then drives a 50\%-duty matrix-multiply load at four periods (0.1, 0.2, 0.5 and 1\,s) and ten start offsets each, on both GPUs, while a 46\,Hz sampler reads every counter.
+
+\paragraph{No blind spot.} H10 predicted that, as on the laptop, some offset would read $\le5\%$ utilisation while another read $\ge50\%$. It failed everywhere. Across all 80 runs the mean reported utilisation stayed between 46.5\% and 52.5\%, and no period spread more than 1.8 points across its ten offsets (Figure~\ref{fig:t4}, left). Instant power moved by no more than about 5\,W across offsets, against 82\,W on the laptop.
+
+\paragraph{Why: the T4 counter misses nothing.} Utilisation on the T4 refreshes every 203\,ms (power and energy every 101\,ms). A follow-up duty sweep, decided after seeing the H10 result and so post hoc, ran duty cycles from 0.1 to 0.9 at ten offsets each. Reported utilisation tracked $100d$ to within 2.3\% at every duty (Figure~\ref{fig:t4}, right), which is what P1--P3 predict for $\rho=1$ and nothing like the band $\rho=0.2$ allows. The per-reading window fit agrees: for T4 utilisation it puts the window at or beyond the whole period ($\rho=1$, $R^2=0.998$). The same estimator, run on the laptop strobe data, gives $w=93$\,ms ($\rho=0.19$, $R^2=0.986$) for utilisation and $w=106$\,ms ($\rho=0.21$, $R^2=0.992$) for instant power, in line with the sweep fits in Table~\ref{tab:rho}. For T4 instant power the fit is poor ($R^2=0.21$), so I do not tabulate a $\rho$ for it.
+
+\paragraph{The energy counter works.} H11 predicted that the T4's cumulative energy counter would match the integral of the averaged power channel within 10\%. Over the 80 pre-registered runs the largest gap was 9.3\% and the mean 3.0\%, so it held. In the post-hoc duty sweep, where the load switches more sharply, single runs differed by up to 24\%; with only an averaged power channel as the reference I cannot tell which of the two is off, so I read H11 as a pass with a narrow margin, not as proof that the T4 energy counter is exact.
+
+\paragraph{What this changes.} The headline is no longer ``NVML can be fooled''. It is that coverage differs by device and driver, from about 0.2 on a current consumer laptop to about 1 on a 2018 data-centre card, and that nothing in the API tells a verifier which one it has. A programme that bills on telemetry should therefore measure $\rho$ for each counter on each SKU and driver it accepts, and the kit in this repository does that in half an hour. Two T4s from one cloud are still a small sample: the A100/H100 power figure in Table~\ref{tab:rho} comes from other work \cite{yang2023}, and I have not measured an H100 myself.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/fig8_t4.png}
+\caption{Left: the same 50\%-duty load at ten start offsets, laptop (0.5\,s period, equal to its refresh) against both T4s (0.2\,s, equal to theirs). Right: T4 duty sweep (post hoc) against the range the model allows for $\rho=0.2$ (shaded) and $\rho=1$ (line). Source: \texttt{results/t4.json}.}
+\label{fig:t4}
+\end{figure}
+
+\section{The growth lens}
+\label{sec:growth}
+
+A verification method is a bet that it will keep up. This section asks how fast it has to run. The numbers are desk arithmetic on published estimates; sources are in \texttt{data/public/apac\_compute\_sources.csv} and the calculation in \texttt{scripts/geo\_growth.py}.
+
+\paragraph{Speed and acceleration.} Epoch AI estimates that new AI computing capacity added worldwide grew from 0.8\,million H100-equivalents (H100e) per quarter in early 2024 to 6.3\,million in the second quarter of 2026 \cite{epochadditions2026}. Writing additions as $A(t)=A_0e^{gt}$,
+\[
+g=\frac{\ln(6.3/0.8)}{2.25\ \text{yr}}=0.917\ \text{yr}^{-1},
+\]
+a doubling time of 9.1 months, or 2.5$\times$ a year. The \emph{speed} of the build-out is $A\approx25.2$\,million H100e a year; its \emph{acceleration} is $dA/dt=gA\approx23.1$\,million H100e a year, per year. Relative growth has slowed (Epoch puts 2023 near 6$\times$), but absolute additions are still climbing fast.
+
+\paragraph{The verification treadmill.} Three consequences follow, each a one-line calculation.
+\begin{enumerate}
+\item \textbf{Fixed audit effort decays.} If a programme can inspect a fixed amount of compute, the share of \emph{new} compute it covers falls as $e^{-gt}$: to 40\% after one year and 2.6\% after four. A check whose cost grows with the compute checked has to grow 2.5$\times$ a year to stand still. A check built into the counter, like P5 or $\rho=1$, ships with every chip.
+\item \textbf{Absolute power thresholds decay.} FLOP per watt for ML hardware doubles about every 3.0 years \cite{epochhardware2023}. A rule of the form ``this many watts means this much work'' has to tighten by $1-2^{-1/3}=20.6\%$ a year, and after four years the same wattage carries $2^{4/3}\approx2.5\times$ the FLOP. Ratios such as coverage, or reported versus true energy, do not drift with efficiency.
+\item \textbf{The fix is concentrated.} Epoch's central estimate is that Huawei will produce 0.9\,million H100e of AI compute in 2026 against NVIDIA's 23\,million \cite{epochhuawei2026}, a ratio of 0.039, and TSMC holds about 73\% of foundry revenue \cite{tsmc2026}. One vendor changing how its counters sample would cover most new AI chips within a product cycle. That makes counter design an unusually high-leverage policy ask.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/fig7_growth.png}
+\caption{Left: new AI compute added per quarter, with the exponential fit. Right: share of new compute covered by a fixed audit budget, and how far a fixed power threshold drifts. Source: \texttt{results/geo\_growth.json}.}
+\label{fig:growth}
+\end{figure}
+
+\paragraph{Asia-Pacific.} The region holds both ends of the problem. India and China are building schemes that pay by use, where the inflation attack (P2) is the natural temptation: a counter with $\rho=0.2$ can show five times the utilisation that occurred. Southeast Asia sits on the export-control side: Fortune reports an allegation that \$7.5\,billion of NVIDIA chips were funnelled through the region \cite{fortune2026}. At an assumed \$25,000--40,000 per data-centre GPU that is 190,000--300,000 GPUs, five to eight times India's entire subsidised pool. I use this only for scale. Location verification is a different question from workload verification, but both rest on the chip telling the truth about itself, and both are cheaper to get right in the counter than to audit afterwards.
+
+\section{Recommendations}
+\label{sec:recs}
+
+\paragraph{For programmes that pay for or permit compute by use} (IndiaAI, voucher schemes, cloud credit programmes):
+\begin{enumerate}
+\item Do not accept operator-read utilisation or instant power as evidence of what work ran or how much, unless the counter's coverage on that hardware is known to be close to 1. These readings are fine for monitoring cooperative users.
+\item Prefer evidence that integrates: an energy counter shown to agree with power on that hardware, raw counter values rather than summaries, or a meter the operator does not control \cite{gargiulo2026,kimpson2026supply}.
+\item Ask for each counter's coverage $\rho$ on the hardware in use. It can be measured in half an hour with the kit in \texttt{kaggle/}, and \S\ref{sec:t4} shows it differs between parts.
+\end{enumerate}
+
+\paragraph{For GPU vendors:}
+\begin{enumerate}
+\item Publish each counter's refresh period and window.
+\item Make utilisation and power gap-free, or randomise the window inside each period (P5).
+\item Make the energy counter correct on every product line, and document it.
+\end{enumerate}
+
+\paragraph{For researchers building detectors:} report $\rho$ for the counters you use, and test against a phase-locked evader as well as natural workloads. A detector that leans on memory footprint (H5) is one configuration change from blind (H9).
+
+\section{Limitations, and what would change my mind}
+\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{Scale.} One laptop GPU and one driver, three repeats per condition, fifteen windows per live condition, and two T4s from one cloud. The detector test is exploratory and uses simpler classifiers than published detectors.
+\item \textbf{The model is post hoc.} It was fitted after seeing the S1 sweep, and no pre-registered test was designed from it. The T4 duty sweep is post hoc too.
+\item \textbf{Registration timing.} As described in \S\ref{sec:setup}, I cannot verify that three of the registration documents were written before the data they precede.
+\item \textbf{Software-only operator.} Changing the driver or firmware defeats every reading here; a virtualisation layer between NVML and the hardware might too.
+\item \textbf{Policy facts.} I could not find public detail on how IndiaAI verifies use today, so the policy sections describe a risk, not a documented failure.
+\end{itemize}
+
+What would change my mind: (a) the GPUs that actually sit in subsidy pools (A100, H100, H200, L40S) all showing $\rho\approx1$ for utilisation and power, which would make this a consumer-hardware curiosity (the T4 is one step in that direction, for utilisation); (b) a detector that catches the timed evader from counters alone at a low false-positive rate; (c) evidence that programmes already require integrated or external metering.
+
+\section{Next experiments}
+\label{sec:next}
+\begin{enumerate}
+\item Measure $\rho$ for utilisation, power and energy on the GPUs in the IndiaAI pool and the major clouds. The kit in \texttt{kaggle/} runs unchanged on any NVIDIA GPU.
+\item Test whether energy counters on data-centre parts can be pushed off by timing, which this paper did not attempt.
+\item Ask empanelled providers what evidence of use they collect today.
+\end{enumerate}
+
+\appendix
+
+\section{Pre-registration ledger}
+\label{app:ledger}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lp{0.52\linewidth}p{0.3\linewidth}@{}}
+\toprule
+& Prediction & Outcome \\
+\midrule
+H1 & Default power channel is low-pass & Held (7.5\%) \\
+H2 & Detector A, $k=0$, $\ge95\%$ at 1\% false positives & Failed (33--41\%) \\
+H3 & Detection falls with $k$; $\le50\%$ at $k=1$ & 0\% at $k=1$; monotone for 20\,s only \\
+H4 & $k=1$ costs energy & Held (+28.74\%) \\
+H5 & All-counter detector survives $k=1$ & Held (AUC 1.0, via memory) \\
+H6 & Instant channel beats averaged for Detector A & Reversed \\
+H7 & Some S1 phase reads idle within 3\,W & Failed (best +4.95\,W) \\
+H8 & Timed training: cost $\ge40\%$; util $\le10\%$; average $\ge4\times$ idle & 3 of 3; 2 of 3; 0 of 3 \\
+H9 & (exploratory) all-counter detector still flags timed training & Failed (0--6.7\%) \\
+H10 & T4: some phase reads $\le5\%$ util while another reads $\ge50\%$ & Failed (46.5--52.5\% at every offset) \\
+H11 & T4 energy counter within 10\% of integrated power & Held (max 9.3\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Reproducing}
+Install \texttt{requirements.txt}, download the release asset into \texttt{data/raw/}, then run \texttt{python scripts/check\_numbers.py}; it recomputes the S1 sweep, H8, the window fit, the T4 verdicts and the growth arithmetic, and checks them against the committed results. \texttt{REPRODUCING.md} gives every step, including how to rerun the T4 kit on Kaggle.

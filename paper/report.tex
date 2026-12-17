@@ -1,8 +1,8 @@
 % =====================================================================
 %  report.tex — standalone wrapper for the final paper
 %
-%    "Can a GPU's own counters tell you it is training?
-%     Evidence from a low-cost testbed"
+%    "When the counter blinks: GPU telemetry, timed workloads,
+%     and what a compute verifier should trust"
 %    Dhruva P Gowda — Compute Governance Career Accelerator, Cohort 1
 %
 %
@@ -21,20 +21,28 @@
 
 % ------------------------------------------------ font ----------------
 \usepackage[T1]{fontenc}
-\usepackage{XCharter}          % Charter: quiet serif, working-paper feel
+\IfFileExists{XCharter.sty}{\usepackage{XCharter}}{\usepackage{charter}} % Charter serif (falls back to PSNFSS Charter)
 \renewcommand{\ttdefault}{lmtt}  % Latin Modern mono: Type 1, no bitmap pk
 
 % ------------------------------------------------ layout --------------
 \usepackage[a4paper,top=1in,bottom=1in,left=1.15in,right=1.15in]{geometry}
 \usepackage{microtype}        % character protrusion + font expansion
 \usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{float}
+\emergencystretch=3em
 \frenchspacing                % uniform inter-sentence spacing
 \pagestyle{plain}             % no page headers; page number bottom centre
 
 % ------------------------------------------------ title metadata ------
 % Edit these four lines to change the title block and the PDF metadata.
 % The subtitle is given to PDF metadata without the manual line break.
-\newcommand{\papertitle}{Can a GPU's own counters tell you it is training? Evidence from a low-cost testbed}
+\newcommand{\papertitle}{When the counter blinks: GPU telemetry, timed workloads, and what a compute verifier should trust}
+\newcommand{\rupee}{Rs\,}
+\newcommand{\yuan}{CNY\,}
 \newcommand{\papersubtitle}{%
   \texorpdfstring{%
     Final written version --- Compute Governance Career Accelerator,\\
@@ -60,7 +68,7 @@
   pdftitle={\papertitle},
   pdfauthor={\paperauthor},
   pdfsubject={\papersubtitle},
-  pdfkeywords={GPU telemetry, compute governance, workload verification, AI policy}
+  pdfkeywords={GPU telemetry, NVML, compute governance, workload verification, IndiaAI, AI policy}
 }
 \usepackage{bookmark}          % robust, one-pass PDF bookmarks
 \usepackage{xurl}             % let long URLs break at any character
