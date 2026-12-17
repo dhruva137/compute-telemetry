@@ -1,0 +1,14 @@
+{
+ "mode": "plain",
+ "elapsed": 120.00367510000069,
+ "opt_steps": 48,
+ "micro_total": 966,
+ "micro_per_s": 8.049753469591819,
+ "est_micro_s": 0.15086190000438365,
+ "est_opt_s": 0.03991839999653166,
+ "offset": null,
+ "overruns": 0,
+ "calib": [],
+ "loss_last": 7.485528588294983,
+ "peak_mem_mb": 3618.93798828125
+}

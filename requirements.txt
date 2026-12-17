@@ -1,0 +1,14 @@
+# Exact environment the committed results were produced and verified with
+# (Python 3.13.11, miniconda, Windows 11, driver 591.59).
+# With these pins the committed artifacts regenerate byte-identically from the raw data.
+# The scikit-learn / scipy / numpy pins especially matter: the detector scores and Welch
+# statistics are not guaranteed stable across versions.
+numpy==2.4.4
+pandas==2.2.3
+scipy==1.15.2
+scikit-learn==1.6.1
+torch==2.10.0            # cu128 wheels, per PREREG "PyTorch 2.10 cu128"
+transformers==5.22.1
+datasets==5.1.0
+nvidia-ml-py==13.615.71  # provides the `pynvml` module; the PyPI package literally named "pynvml" is a deprecation stub and will NOT work
+matplotlib==3.10.1       # scripts/make_report_figures.py (added after the audit's import matrix was written)

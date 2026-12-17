@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: >-
+  If you use this repository — the code, the data, the figures, or the
+  findings — please cite it as below.
+title: "Can a GPU's own counters tell you it is training? A low-cost GPU-telemetry testbed"
+type: software
+authors:
+  - family-names: Gowda
+    given-names: Dhruva P
+    website: "https://github.com/dhruva137"
+abstract: >-
+  A pre-registered, low-cost GPU-telemetry testbed that measures how easily a
+  GPU's own NVML counters (utilisation, power, clocks, memory) can be made to
+  misrepresent the work being done. On one consumer laptop GPU (RTX 5050),
+  the same fixed workload reports 0% to 94.1% utilisation and 9-91 W instant
+  power depending only on how its bursts are timed against the ~500 ms
+  counter refresh, while 1-second average power stays at 45-53 W. A
+  matrix-trained detector catches normal training in 93.3% of windows but
+  timing-evading ("strobed") training 0% of the time; evading costs
+  75.1-76.4% of training throughput.
+keywords:
+  - compute governance
+  - NVML
+  - GPU telemetry
+  - AI verification
+repository-code: "https://github.com/dhruva137/compute-telemetry"
+license: MIT
+version: 1.0.0
+date-released: "2026-12-18"

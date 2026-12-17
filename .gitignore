@@ -1,0 +1,32 @@
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# --- OS junk ---
+Thumbs.db
+Thumbs.db?
+.DS_Store
+desktop.ini
+
+# --- Node / report-site tooling ---
+node_modules/
+.vercel/
+
+# --- Data ---
+# The full 32-run raw telemetry dataset is NOT in git.
+# It ships as GitHub Release assets (compute-telemetry_data-raw_part*.zip).
+data/raw/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk

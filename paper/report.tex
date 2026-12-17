@@ -1,0 +1,97 @@
+% =====================================================================
+%  report.tex — standalone wrapper for the final paper
+%
+%    "Can a GPU's own counters tell you it is training?
+%     Evidence from a low-cost testbed"
+%    Dhruva P Gowda — Compute Governance Career Accelerator, Cohort 1
+%
+%
+%  The paper body lives in paper.tex; this wrapper supplies the
+%  document class, fonts, page layout, title block and bibliography.
+%  Compile from this file's own directory (paper/):
+%
+%      pdflatex -interaction=nonstopmode -halt-on-error -enable-installer report.tex
+%      bibtex report
+%      pdflatex -interaction=nonstopmode -halt-on-error -enable-installer report.tex
+%      pdflatex -interaction=nonstopmode -halt-on-error -enable-installer report.tex
+%
+%  (equivalently:  latexmk -pdf report.tex )
+% =====================================================================
+\documentclass[11pt]{article}
+
+% ------------------------------------------------ font ----------------
+\usepackage[T1]{fontenc}
+\usepackage{XCharter}          % Charter: quiet serif, working-paper feel
+\renewcommand{\ttdefault}{lmtt}  % Latin Modern mono: Type 1, no bitmap pk
+
+% ------------------------------------------------ layout --------------
+\usepackage[a4paper,top=1in,bottom=1in,left=1.15in,right=1.15in]{geometry}
+\usepackage{microtype}        % character protrusion + font expansion
+\usepackage{xcolor}
+\frenchspacing                % uniform inter-sentence spacing
+\pagestyle{plain}             % no page headers; page number bottom centre
+
+% ------------------------------------------------ title metadata ------
+% Edit these four lines to change the title block and the PDF metadata.
+% The subtitle is given to PDF metadata without the manual line break.
+\newcommand{\papertitle}{Can a GPU's own counters tell you it is training? Evidence from a low-cost testbed}
+\newcommand{\papersubtitle}{%
+  \texorpdfstring{%
+    Final written version --- Compute Governance Career Accelerator,\\
+    Cohort~1%
+  }{%
+    Final written version --- Compute Governance Career Accelerator, Cohort 1%
+  }%
+}
+\newcommand{\paperauthor}{Dhruva P Gowda}
+\newcommand{\paperdate}{18 December 2026}
+
+% ------------------------------------------------ hyperref ------------
+\definecolor{linkblue}{RGB}{23,69,124}   % dark blue for links and cites
+\usepackage[
+  colorlinks=true,
+  linkcolor=linkblue,
+  citecolor=linkblue,
+  urlcolor=linkblue,
+  breaklinks=true,
+  unicode=true
+]{hyperref}
+\hypersetup{
+  pdftitle={\papertitle},
+  pdfauthor={\paperauthor},
+  pdfsubject={\papersubtitle},
+  pdfkeywords={GPU telemetry, compute governance, workload verification, AI policy}
+}
+\usepackage{bookmark}          % robust, one-pass PDF bookmarks
+\usepackage{xurl}             % let long URLs break at any character
+
+\begin{document}
+
+% ------------------------------------------------ title block ---------
+\begin{center}
+  {\LARGE\bfseries \papertitle\par}
+  \vspace{8pt}
+  {\large\itshape \papersubtitle\par}
+  \vspace{14pt}
+  {\large \paperauthor\par}
+  \vspace{2pt}
+  \paperdate\par
+\end{center}
+\vspace{6pt}
+
+% ------------------------------------------------ body ----------------
+% ---------------------------------------------------------------------
+% >>> FOR THE FINAL / SUBMISSION BUILD: replace the \input line below
+%     with
+%         \input{paper.tex}
+%     (the live, author-maintained body).  The snapshot is a frozen
+%     copy kept only so this wrapper's test build stays reproducible.
+% ---------------------------------------------------------------------
+\input{paper.tex}
+% ---------------------------------------------------------------------
+
+% ------------------------------------------------ references ----------
+\bibliographystyle{unsrt}
+\bibliography{refs}           % refs.bib lives next to this file
+
+\end{document}

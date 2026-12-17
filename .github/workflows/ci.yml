@@ -1,0 +1,68 @@
+name: CI
+
+# Python-side continuous integration: byte-compile every script, regenerate the
+# Runs on every push to main and on pull requests.
+# is zero-build static and needs no CI of its own.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Compile scripts and build figures
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install matplotlib pandas scikit-learn
+
+      - name: Byte-compile all Python scripts
+        run: |
+          set -euo pipefail
+          # python -m py_compile = syntax check only; nothing is executed.
+          files=$(find . -type d \( -name .git -o -name .venv -o -name venv -o -name node_modules -o -name site \) -prune -o -type f -name '*.py' -print | sort)
+          if [ -z "$files" ]; then
+            echo "::warning::No Python scripts found to byte-compile."
+            exit 0
+          fi
+          echo "Byte-compiling:"
+          echo "$files"
+          python -m py_compile $files
+
+      - name: Regenerate report figures
+        env:
+          MPLBACKEND: Agg # headless matplotlib rendering on CI runners
+        run: |
+          # scripts/make_report_figures.py is owned by the repo-polish agent
+          # and is assumed to need only matplotlib + the standard library
+          # (pandas and scikit-learn are installed above if it needs them).
+          # It may not exist yet while the repo is being assembled, so this
+          # step skips gracefully until it lands.
+          if [ -f scripts/make_report_figures.py ]; then
+            python scripts/make_report_figures.py
+          else
+            echo "::warning::scripts/make_report_figures.py not present yet - skipping figure generation."
+          fi
+
+      - name: Upload figures artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-figures
+          # Output directory of scripts/make_report_figures.py; if that script
+          # ever writes elsewhere, update this path to match.
+          path: figures/
+          if-no-files-found: warn
