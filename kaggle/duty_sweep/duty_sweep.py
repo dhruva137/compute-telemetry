@@ -100,31 +100,42 @@ def drive(a, b, period, duty, offset, seconds):
             time.sleep(max(0.0, min(start + period, end) - time.perf_counter()))
 
 
-def fit_refresh(rows, col):
-    """Refresh period from the times a channel's value changes.
+def fit_refresh(rows, col, min_frac=0.2):
+    """Refresh period of one channel from the times its value changes.
 
-    A refresh that repeats the previous value leaves no change, so gaps can be 2T or 3T.
-    Start from a low percentile of the gaps, count how many periods each gap spans, then
-    fit change time = T * cumulative index + c by least squares.
+    Real traces have missed changes (a refresh that repeats the value), and on some
+    drivers a refresh shows up as two changes a fraction of a millisecond apart.
+    So: merge changes closer than min_frac of a first guess, then pick the period
+    whose phase makes the change times most coherent, sum |exp(2 pi i t / T)|.
+    That statistic ignores missing changes and is robust to a few stray ones.
     """
     t, v = rows[:, 0], rows[:, col]
     ok = np.isfinite(v)
     t, v = t[ok], v[ok]
-    idx = np.nonzero(np.diff(v) != 0)[0] + 1
-    if len(idx) < 10:
+    ct = t[np.nonzero(np.diff(v) != 0)[0] + 1]
+    if len(ct) < 10:
         return None
-    ct = t[idx]
+    guess = float(np.median(np.diff(ct)))
+    keep = np.concatenate([[True], np.diff(ct) > min_frac * guess])
+    ct = ct[keep]
     gaps = np.diff(ct)
-    est = float(np.percentile(gaps, 20))
-    for _ in range(3):
-        k = np.maximum(1, np.round(gaps / est))
-        est = float(gaps.sum() / k.sum())
-    n = np.concatenate([[0], np.cumsum(np.maximum(1, np.round(gaps / est)))])
-    A = np.vstack([n, np.ones_like(n)]).T
-    slope, icpt = np.linalg.lstsq(A, ct, rcond=None)[0]
-    resid = ct - (slope * n + icpt)
-    return {"first_guess_s": float(np.percentile(gaps, 20)), "fit_s": float(slope),
-            "n_changes": int(len(idx)), "resid_ms_sd": float(np.std(resid) * 1e3)}
+    guess = float(np.median(gaps[(gaps > 0.5 * guess) & (gaps < 1.5 * guess)]))
+    span = ct[-1] - ct[0]
+
+    def coherence(T):
+        return float(np.abs(np.exp(2j * np.pi * ct / T).mean()))
+
+    step = 0.05 * guess ** 2 / span
+    grid = np.arange(0.8 * guess, 1.2 * guess, step)
+    R = np.array([coherence(T) for T in grid])
+    T0 = float(grid[np.argmax(R)])
+    fine = np.linspace(T0 - step, T0 + step, 201)
+    Rf = np.array([coherence(T) for T in fine])
+    T = float(fine[np.argmax(Rf)])
+    phase = np.angle(np.exp(2j * np.pi * ct / T).mean())
+    resid = ((ct / T - phase / (2 * np.pi) + 0.5) % 1 - 0.5) * T
+    return {"median_gap_s": guess, "fit_s": T, "coherence": float(Rf.max()),
+            "n_changes": int(len(ct)), "resid_ms_sd": float(np.std(resid) * 1e3)}
 
 
 nv.nvmlInit()
