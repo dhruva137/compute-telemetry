@@ -181,7 +181,7 @@ def fig2_detection(L: dict, out_dir: Path) -> None:
     ax.set_ylabel("Windows flagged as training (%)", fontsize=9.5, color=INK)
     ax.set_ylim(0, 115)
     ax.set_yticks([0, 25, 50, 75, 100])
-    ax.text(0.5, 0.985, "exploratory, not pre-registered (H9)", transform=ax.transAxes,
+    ax.text(0.5, 0.985, "exploratory analysis, declared in advance (PREREG Amendment 2, H9)", transform=ax.transAxes,
             ha="center", va="top", fontsize=8.5, style="italic", color=FAINT)
     ax.legend(loc="upper right", frameon=False, fontsize=9)
     decorate(ax)

@@ -28,12 +28,13 @@ In one line:
   python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
   ```
 
-- **Packages:** `torch` (a CUDA build), `pynvml`, `scikit-learn`, `pandas`,
-  `matplotlib`, plus `numpy` and `scipy` (used by the analysis scripts) and
-  `transformers` / `datasets` (used by `prep_data.py` and the model workloads).
+- **Packages:** pinned in [requirements.txt](../requirements.txt): `torch` (a CUDA
+  build), `nvidia-ml-py` (which provides the `pynvml` module; do not install the
+  old `pynvml` package), `scikit-learn`, `pandas`, `matplotlib`, `numpy`, `scipy`,
+  and `transformers` / `datasets` (used by `prep_data.py` and the model workloads).
 
   ```bash
-  pip install torch pynvml scikit-learn pandas matplotlib scipy transformers datasets
+  pip install -r requirements.txt   # install a CUDA build of torch first if pip picks a CPU one
   ```
 
 - **Reference machine:** one NVIDIA RTX 5050 laptop GPU (8 GB, enforced 75 W limit),
@@ -43,7 +44,7 @@ In one line:
   Studio present (noted in [RUNLOG.md](../RUNLOG.md), not controlled) — close other
   GPU apps if you can.
 - **Disk:** the full raw telemetry (32 main runs + strobe + live runs, ~100 Hz CSV)
-  is the GitHub Release assets (`compute-telemetry_data-raw_part*.zip`); extract
+  is the GitHub Release asset (`compute-telemetry_data-raw.zip`); extract
   into `data/raw/` if you want to skip the collection steps.
 
 ## 1. One-time data prep — `prep_data.py`
@@ -121,7 +122,7 @@ python scripts/analyze_main.py       # → results/results.json, results/windows
 
 What it computes: per-run energy and throughput (energy is **integrated from the
 1-second average power field** — the NVML total-energy counter is unusable on the
-reference laptop, ~425 W implied at idle); Detector A (power-cadence line
+reference laptop, 430–540 W implied at idle); Detector A (power-cadence line
 statistic, 60 s windows / 15 s hop); Detector B (logistic regression and random
 forest on all counters, leave-one-run-out); H4 smoothing overheads; strobe S1/S2
 summaries. Runs flagged `degraded` (low SM clocks, decided after data — see the
@@ -243,8 +244,8 @@ loaded) still tell the truth.
   (~2 Hz); the default power field is the 1-second average; the instant field
   (NVML field 186) passes 1 Hz. The strobe trick phase-locks bursts to this
   refresh grid — re-measure it on any new GPU (step 2).
-- **The NVML total-energy counter is unusable on this laptop** (~425 W implied
-  at idle), so all energy figures are integrated from 1-second average power
+- **The NVML total-energy counter is unusable on this laptop** (430–540 W
+  implied at idle), so all energy figures are integrated from 1-second average power
   (`analyze_main.py`).
 - **VRAM:** 8 GB is enough for every configuration — main-matrix training peaks
   ~6.5 GB, inference ~2.7 GB; the live strobe runs use a smaller micro-batch
@@ -269,7 +270,7 @@ defaults they reproduce the commands in steps 5–6 exactly):
   at the same `--out-dir` and run `analyze_main.py` first.
 
 Point `--data-dir` at the full raw data to reproduce the committed results
-(extract the `compute-telemetry_data-raw_part*.zip` release assets into
+(extract the `compute-telemetry_data-raw.zip` release asset into
 `data/raw/`), or at the shipped three-run sample for a partial run with no
 download:
 

@@ -17,7 +17,7 @@ node_modules/
 
 # --- Data ---
 # The full 32-run raw telemetry dataset is NOT in git.
-# It ships as GitHub Release assets (compute-telemetry_data-raw_part*.zip).
+# It ships as the GitHub Release asset (compute-telemetry_data-raw.zip).
 data/raw/
 
 # LaTeX build artifacts

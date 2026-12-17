@@ -76,7 +76,7 @@ compute-telemetry/
 │   └── make_report_figures.py # Regenerates figures/*.png + .svg from the results JSONs
 ├── data/
 │   ├── sample/                # 3 example runs, committed (see "Sample data")
-│   └── raw/                   # Full raw telemetry — NOT in git (GitHub Release assets)
+│   └── raw/                   # Full raw telemetry — NOT in git (GitHub Release asset)
 ├── results/
 │   ├── results.json           # Main-matrix + strobe S1/S2 analysis
 │   ├── live.json              # Calibrated strobe runs: per-run stats, H8, H9
@@ -115,15 +115,15 @@ Full guide — environment, NVML requirements, hardware notes, the reference num
 - `strobe_s1` — the phase sweep behind Fig. 1 (recomputing its per-phase means from the raw CSV reproduces the 0–94.1% utilisation range);
 - `live_plain_r0` and `live_strobe_r0` — a paired plain vs strobed training run (util 67.8% vs 0.2%, instant 52.2 W vs 8.9 W).
 
-Each run is three files: `<name>_telemetry.csv` (all 11 NVML channels at ~100 Hz), `<name>_events.csv` (phase markers) and `<name>_meta.json`. The **full 32-run raw dataset is not in git** — it ships as GitHub Release assets (`compute-telemetry_data-raw_part*.zip`); download, unzip into `data/raw/`, and the whole analysis pipeline runs unchanged.
+Each run is three files: `<name>_telemetry.csv` (all 11 NVML channels at ~100 Hz), `<name>_events.csv` (phase markers) and `<name>_meta.json`. The **full 32-run raw dataset is not in git** — it ships as the GitHub Release asset (`compute-telemetry_data-raw.zip`); download, unzip into `data/raw/`, and the whole analysis pipeline runs unchanged.
 
 ## Limitations
 
 These are the honest limits of what this repo can claim:
 
 - **One consumer laptop GPU, one driver.** All measurements are from a single NVIDIA RTX 5050 laptop GPU (8 GB, 75 W limit) on Windows 11, driver 591.59. Nothing here is a claim about data-centre parts.
-- **The NVML total-energy counter is unusable on this laptop** (~430–540 W implied at idle), so energy was integrated from 1-second average power instead.
-- **The detector test was exploratory, not pre-registered.** The strobe experiments and the ≥40% evasion-cost threshold were pre-registered (PREREG.md + Amendment 2); applying matrix-trained detectors to the live runs — the 93.3%-vs-0% headline — was exploratory (Amendment 2, H9).
+- **The NVML total-energy counter is unusable on this laptop** (430–540 W implied at idle), so energy was integrated from 1-second average power instead.
+- **The detector test was declared exploratory.** The strobe experiments and the ≥40% evasion-cost threshold were pre-registered (PREREG.md + Amendment 2); applying matrix-trained detectors to the live runs — the 93.3%-vs-0% headline — was written down in advance but labelled exploratory (Amendment 2, H9). Its prediction, that the all-counter detector would still catch strobed training through memory, failed.
 - **No data-centre GPU replication yet.** An NVIDIA T4 sweep on Kaggle is prepared (`kaggle/phase_sweep/`, PREREG Amendment 3, H10–H11) but has not been run.
 - **An operator who controls the driver/firmware can spoof all software readings.** This testbed measures what burst timing alone does to counters read through the ordinary NVML interface; it does not bound a determined adversary with host control (see the related work in the paper: Gargiulo & Kulp on external power probing; Poynting on whitebox evasion as the baseline).
 
@@ -152,4 +152,4 @@ If you use this repository, please cite it (GitHub's "Cite this repository" butt
 
 ## License
 
-[MIT](LICENSE) — code, documentation and figures. The raw telemetry in the GitHub Release assets is released under the same terms.
+[MIT](LICENSE) — code, documentation and figures. The raw telemetry in the GitHub Release asset is released under the same terms.
