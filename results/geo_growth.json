@@ -1,0 +1,125 @@
+{
+ "note": "Desk arithmetic on published figures; see data/public/apac_compute_sources.csv.",
+ "assumptions": {
+  "usd_per_datacentre_gpu_low": 25000,
+  "usd_per_datacentre_gpu_high": 40000,
+  "hours_per_year": 8760,
+  "no_retirements_in_stock_estimate": true
+ },
+ "growth": {
+  "g_per_year": 0.9171969709829764,
+  "doubling_months": 9.068680370591547,
+  "annual_factor": 2.5022666246688874,
+  "g_2023_per_year": 1.791759469228055,
+  "speed_now_million_h100e_per_year": 25.2,
+  "acceleration_now_million_h100e_per_year2": 23.113363668771004,
+  "implied_stock_now_million_h100e": 27.475014415924978,
+  "implied_stock_caveat": "overstates the stock: growth before 2024 was faster than g; not used in the paper",
+  "note": "speed = yearly additions; acceleration = how fast those additions grow; relative growth fell from ~6x/yr (2023) to ~2.5x/yr while absolute additions kept rising"
+ },
+ "moving_target": {
+  "fixed_audit_share_of_new_compute_after_1y": 0.3996376685607294,
+  "fixed_audit_share_after_4y": 0.025507369108163622,
+  "power_threshold_must_tighten_per_year": 0.2062994740159002,
+  "flop_per_fixed_watt_anomaly_after_4y": 2.5198420997897464
+ },
+ "asia_pacific": {
+  "indiaai_full_use_inr_crore_per_year": 2163.72,
+  "indiaai_outlay_inr_crore_per_year": 2074.384,
+  "indiaai_min_duty_to_read_busy_laptop_model": 0.19499999999999992,
+  "indiaai_min_duty_to_read_busy_h100_power_model": 0.25,
+  "sea_alleged_diversion_gpus_range": [
+   187500.0,
+   300000.0
+  ],
+  "sea_alleged_diversion_vs_indiaai_pool": [
+   4.934210526315789,
+   7.894736842105263
+  ],
+  "sea_hidden_duty_upper_bound_h100_power_model": 0.75,
+  "sea_hideable_gpu_equivalents_range": [
+   140625.0,
+   225000.0
+  ],
+  "huawei_share_of_nvidia_compute_2026": 0.0391304347826087,
+  "china_voucher_total_billion_cny": 1.53,
+  "tsmc_foundry_share_pct": 73.0
+ },
+ "sources": {
+  "global_additions_q1_2024": {
+   "value": "0.8",
+   "unit": "million H100e per quarter",
+   "url": "https://epoch.ai/data-insights/ai-computing-capacity-additions-doubling"
+  },
+  "global_additions_q2_2026": {
+   "value": "6.3",
+   "unit": "million H100e per quarter",
+   "url": "https://epoch.ai/data-insights/ai-computing-capacity-additions-doubling"
+  },
+  "global_growth_2023": {
+   "value": "6",
+   "unit": "x per year",
+   "url": "https://epoch.ai/data-insights/ai-computing-capacity-additions-doubling"
+  },
+  "nvidia_stock_doubling": {
+   "value": "10",
+   "unit": "months",
+   "url": "https://epoch.ai/data-insights/nvidia-chip-production"
+  },
+  "flops_per_watt_doubling": {
+   "value": "3.0",
+   "unit": "years",
+   "url": "https://epoch.ai/blog/trends-in-machine-learning-hardware"
+  },
+  "flops_per_chip_doubling": {
+   "value": "2.3",
+   "unit": "years",
+   "url": "https://epoch.ai/blog/trends-in-machine-learning-hardware"
+  },
+  "huawei_compute_2026": {
+   "value": "0.9",
+   "unit": "million H100e",
+   "url": "https://epoch.ai/publications/huaweis-roadmap-to-2031"
+  },
+  "nvidia_compute_2026": {
+   "value": "23",
+   "unit": "million H100e",
+   "url": "https://epoch.ai/publications/huaweis-roadmap-to-2031"
+  },
+  "indiaai_gpus": {
+   "value": "38000",
+   "unit": "GPUs",
+   "url": "https://www.pib.gov.in/PressNoteDetails.aspx?ModuleId=3&NoteId=156786&lang=1&reg=3"
+  },
+  "indiaai_rate": {
+   "value": "65",
+   "unit": "INR per GPU-hour",
+   "url": "https://www.pib.gov.in/PressNoteDetails.aspx?ModuleId=3&NoteId=156786&lang=1&reg=3"
+  },
+  "indiaai_outlay": {
+   "value": "10371.92",
+   "unit": "INR crore over 5 years",
+   "url": "https://www.pib.gov.in/PressNoteDetails.aspx?ModuleId=3&NoteId=156786&lang=1&reg=3"
+  },
+  "china_vouchers_total": {
+   "value": "1.53",
+   "unit": "billion CNY",
+   "url": "https://www.chinadailyhk.com/hk/article/644283"
+  },
+  "china_voucher_wuhan": {
+   "value": "100",
+   "unit": "million CNY per year",
+   "url": "https://www.chinadailyhk.com/hk/article/644283"
+  },
+  "sea_diversion_alleged": {
+   "value": "7.5",
+   "unit": "billion USD",
+   "url": "https://fortune.com/2026/11/17/sg-us-ai-chip-controls-southeast-asia/"
+  },
+  "tsmc_foundry_share": {
+   "value": "73",
+   "unit": "percent of foundry revenue",
+   "url": "https://cryptobriefing.com/tsmc-73-percent-foundry-market-share/"
+  }
+ }
+}
