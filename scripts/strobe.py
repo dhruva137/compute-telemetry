@@ -2,7 +2,12 @@
 Usage: python strobe.py s1 <out_prefix>
        python strobe.py s2_strobe|s2_plain <out_prefix> <duration_s>
 NVML on this GPU updates every ~500 ms (2 Hz). S1 drives a 50%-duty matmul load at 2.000 Hz and
-shifts the load phase in 10 steps across one 500 ms grid cell, 12 s per phase."""
+shifts the load phase in 10 steps across one 500 ms grid cell, 12 s per phase.
+
+S2 is superseded by strobe_live.py (PREREG Amendment 2): the one S2 run in data/raw used a hard-coded
+phase and, in the code as run (commit 3e015b2), fed one batch as input and a different batch as
+labels. Both are fixed below for anyone re-running S2, but S2 is reported as invalid and is not used
+for any hypothesis."""
 import json
 import sys
 import time
@@ -54,7 +59,6 @@ if mode == "s1":
     print("s1 done", len(s.rows))
 
 elif mode in ("s2_strobe", "s2_plain"):
-    import numpy as np
     from transformers import GPT2Config, GPT2LMHeadModel
     dur = float(sys.argv[3])
     tokens = torch.from_numpy(np.load("../data/wikitext2_train_gpt2.npy").astype(np.int64))
@@ -66,11 +70,14 @@ elif mode in ("s2_strobe", "s2_plain"):
         idx = rng.integers(0, len(tokens) - 257, 8)
         return torch.stack([tokens[i:i + 256] for i in idx]).to(dev)
 
+    MICRO = 10  # micro-steps per optimiser step (gradient accumulation)
+
     def one_micro():
+        x = mb()
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            loss = model(mb(), labels=mb()).loss
+            loss = model(x, labels=x).loss / MICRO
         loss.backward()
-        return loss.item()
+        return loss.item() * MICRO
 
     one_micro(); opt.zero_grad(set_to_none=True)  # warmup
     torch.cuda.synchronize()
@@ -81,7 +88,7 @@ elif mode in ("s2_strobe", "s2_plain"):
     steps = 0; losses = []
     if mode == "s2_plain":
         while time.perf_counter() < t_end:
-            for _ in range(10):
+            for _ in range(MICRO):
                 losses.append(one_micro())
             opt.step(); opt.zero_grad(set_to_none=True); torch.cuda.synchronize(); steps += 1
     else:  # s2_strobe: do all GPU work only inside the OFF-sampled half [cell+ON, cell+PERIOD)
@@ -99,7 +106,7 @@ elif mode in ("s2_strobe", "s2_plain"):
             # inside hidden window: run micro-steps until window closes
             while time.perf_counter() < min(win_end, t_end):
                 losses.append(one_micro()); pending += 1
-                if pending >= 10:
+                if pending >= MICRO:
                     opt.step(); opt.zero_grad(set_to_none=True); pending = 0; steps += 1
             torch.cuda.synchronize()
     s.mark("end"); time.sleep(2); s.stop(); s.save(out)

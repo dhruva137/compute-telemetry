@@ -1,5 +1,9 @@
 """Background NVML sampler. Polls as fast as it can and writes rows to a list; save() dumps CSV.
-Also records event markers (phase changes) from the workload thread with perf_counter timestamps."""
+Also records event markers (phase changes) from the workload thread with perf_counter timestamps.
+
+Each row is stamped at the midpoint of its ~10 NVML calls, so the stamp is unbiased with respect to
+when the counters were actually read. A field value whose nvmlReturn is not NVML_SUCCESS is written
+as an empty cell instead of a stale or garbage number."""
 import csv
 import threading
 import time
@@ -19,15 +23,22 @@ class Sampler:
         self._stop = threading.Event()
         self._th = threading.Thread(target=self._loop, daemon=True)
 
+    @staticmethod
+    def _field(fv):
+        return fv.value.uiVal if fv.nvmlReturn == nv.NVML_SUCCESS else ""
+
     def _read(self):
         h = self.h
+        t0 = time.perf_counter()
         fv = nv.nvmlDeviceGetFieldValues(h, [nv.NVML_FI_DEV_POWER_INSTANT, nv.NVML_FI_DEV_POWER_AVERAGE])
         u = nv.nvmlDeviceGetUtilizationRates(h)
         m = nv.nvmlDeviceGetMemoryInfo(h)
-        return [time.perf_counter(), nv.nvmlDeviceGetPowerUsage(h), fv[0].value.uiVal, fv[1].value.uiVal,
+        vals = [nv.nvmlDeviceGetPowerUsage(h), self._field(fv[0]), self._field(fv[1]),
                 u.gpu, u.memory, m.used // 2**20,
                 nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_SM), nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_MEM),
                 nv.nvmlDeviceGetTemperature(h, nv.NVML_TEMPERATURE_GPU), nv.nvmlDeviceGetTotalEnergyConsumption(h)]
+        t1 = time.perf_counter()
+        return [(t0 + t1) / 2] + vals
 
     def _loop(self):
         while not self._stop.is_set():
@@ -47,6 +58,10 @@ class Sampler:
     def stop(self):
         self._stop.set()
         self._th.join()
+        try:
+            nv.nvmlShutdown()
+        except nv.NVMLError:
+            pass
 
     def save(self, path_prefix):
         with open(path_prefix + "_telemetry.csv", "w", newline="") as f:
