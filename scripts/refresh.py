@@ -29,9 +29,23 @@ def fit_refresh(t, v, min_frac=0.2):
     def coherence(T):
         return float(np.abs(np.exp(2j * np.pi * ct / T).mean()))
 
-    step = 0.05 * guess ** 2 / span
-    grid = np.arange(0.8 * guess, 1.2 * guess, step)
-    T0 = float(grid[np.argmax([coherence(T) for T in grid])])
+    # Coarse-to-fine: the coherence peak has width ~ T^2 / span, so search a +-20% band using the
+    # first stretch of changes (short span, wide peak, few grid points), then narrow the band and
+    # lengthen the span by 8x per stage until it covers the whole trace. Keeps the cost near
+    # linear in the number of changes even for fast channels over long traces.
+    lo, hi = 0.8 * guess, 1.2 * guess
+    sub = min(span, 50 * 1.2 * guess)
+    while True:
+        cts = ct[ct <= ct[0] + sub]
+        step = 0.05 * guess ** 2 / max(cts[-1] - cts[0], guess)
+        grid = np.arange(lo, hi, step)
+        R = np.abs(np.exp(2j * np.pi * cts[None, :] / grid[:, None]).mean(axis=1)) if len(grid) * len(cts) < 2e7 \
+            else np.array([float(np.abs(np.exp(2j * np.pi * cts / T).mean())) for T in grid])
+        T0 = float(grid[np.argmax(R)])
+        if sub >= span:
+            break
+        lo, hi = T0 - 4 * step, T0 + 4 * step
+        sub = min(span, sub * 8)
     fine = np.linspace(T0 - step, T0 + step, 201)
     Rf = np.array([coherence(T) for T in fine])
     T = float(fine[np.argmax(Rf)])
