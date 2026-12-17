@@ -11,4 +11,4 @@ torch==2.10.0            # cu128 wheels, per PREREG "PyTorch 2.10 cu128"
 transformers==5.22.1
 datasets==5.1.0
 nvidia-ml-py==13.615.71  # provides the `pynvml` module; the PyPI package literally named "pynvml" is a deprecation stub and will NOT work
-matplotlib==3.10.1       # scripts/make_report_figures.py (added after the audit's import matrix was written)
+matplotlib==3.10.1       # figures

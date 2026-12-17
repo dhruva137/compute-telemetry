@@ -1,68 +1,46 @@
 name: CI
 
-# Python-side continuous integration: byte-compile every script, regenerate the
-# Runs on every push to main and on pull requests.
-# is zero-build static and needs no CI of its own.
+# Every push and pull request: byte-compile every script, recompute the headline numbers from
+# the committed sample data and results (scripts/check_numbers.py), and rebuild the figures.
+# No GPU is needed; the GPU collection scripts are only compiled, not run.
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  python:
-    name: Compile scripts and build figures
+  check:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
-      - name: Install dependencies
+      - name: Install the analysis dependencies (pinned, as in requirements.txt)
         run: |
           python -m pip install --upgrade pip
-          pip install matplotlib pandas scikit-learn
+          grep -E '^(numpy|pandas|scipy|scikit-learn|matplotlib)==' requirements.txt > ci-requirements.txt
+          pip install -r ci-requirements.txt
 
-      - name: Byte-compile all Python scripts
-        run: |
-          set -euo pipefail
-          # python -m py_compile = syntax check only; nothing is executed.
-          files=$(find . -type d \( -name .git -o -name .venv -o -name venv -o -name node_modules -o -name site \) -prune -o -type f -name '*.py' -print | sort)
-          if [ -z "$files" ]; then
-            echo "::warning::No Python scripts found to byte-compile."
-            exit 0
-          fi
-          echo "Byte-compiling:"
-          echo "$files"
-          python -m py_compile $files
+      - name: Byte-compile every script
+        run: python -m py_compile $(git ls-files '*.py')
 
-      - name: Regenerate report figures
+      - name: Recompute headline numbers
         env:
-          MPLBACKEND: Agg # headless matplotlib rendering on CI runners
-        run: |
-          # scripts/make_report_figures.py is owned by the repo-polish agent
-          # and is assumed to need only matplotlib + the standard library
-          # (pandas and scikit-learn are installed above if it needs them).
-          # It may not exist yet while the repo is being assembled, so this
-          # step skips gracefully until it lands.
-          if [ -f scripts/make_report_figures.py ]; then
-            python scripts/make_report_figures.py
-          else
-            echo "::warning::scripts/make_report_figures.py not present yet - skipping figure generation."
-          fi
+          MPLBACKEND: Agg
+        run: python scripts/check_numbers.py --work-dir "$RUNNER_TEMP/check"
 
-      - name: Upload figures artifact
-        uses: actions/upload-artifact@v4
+      - name: Rebuild report figures
+        env:
+          MPLBACKEND: Agg
+        run: python scripts/make_report_figures.py --out-dir "$RUNNER_TEMP/figures"
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: report-figures
-          # Output directory of scripts/make_report_figures.py; if that script
-          # ever writes elsewhere, update this path to match.
-          path: figures/
-          if-no-files-found: warn
+          name: figures
+          path: ${{ runner.temp }}/figures/
