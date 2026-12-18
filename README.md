@@ -12,7 +12,7 @@ A GPU's built-in telemetry (utilisation, power, clocks, memory) is the cheapest 
 
 **Testbed:** one RTX 5050 laptop GPU (75 W) and two Kaggle Tesla T4s · GPT-2 small (124M) in PyTorch · telemetry via NVML · pre-registered in [PREREG.md](PREREG.md) (H1–H11, 3 dated amendments, with a timing caveat stated in the paper) · append-only [RUNLOG.md](RUNLOG.md) · every headline number recomputed by `scripts/check_numbers.py` in CI.
 
-📄 Paper: [paper/report.pdf](paper/report.pdf) (14 pp) · source: [paper/paper.tex](paper/paper.tex) · Word: [paper/paper.docx](paper/paper.docx)
+📄 Paper: [paper/report.pdf](paper/report.pdf) (18 pp: a 7-page policy note plus a technical annex) · source: [paper/paper.tex](paper/paper.tex) · Word: [paper/paper.docx](paper/paper.docx)
 
 ---
 
@@ -71,13 +71,13 @@ India's IndiaAI Mission empanels ~38,000+ GPUs through cloud providers and reimb
 
 ```text
 compute-telemetry/
-├── PREREG.md                  # Pre-registration (H1–H6) + 3 dated amendments (H7–H11); timing caveat in the paper, §4
+├── PREREG.md                  # Pre-registration (H1–H6) + 3 dated amendments (H7–H11); timing caveat in the paper, Annex B
 ├── RUNLOG.md                  # Append-only run log: every run, outcome, deviation
 ├── paper/
 │   ├── paper.tex              # Paper body (pastes into any shared Overleaf template)
 │   ├── report.tex             # Standalone wrapper: documentclass, fonts, title block
 │   ├── refs.bib               # 28 references
-│   ├── report.pdf             # Rendered paper (14 pp, A4)
+│   ├── report.pdf             # Rendered paper (18 pp, A4: policy note + technical annex)
 │   └── paper.docx             # Editable Word version
 ├── scripts/
 │   ├── telemetry.py           # Background NVML sampler shared by every runner (module, no CLI)
@@ -153,7 +153,7 @@ These are the honest limits of what this repo can claim:
 - **Small hardware sample.** The attack results come from one NVIDIA RTX 5050 laptop GPU (8 GB, 75 W limit) on Windows 11, driver 591.59. The replication used two Tesla T4s on one cloud (driver 580.178.04), and did **not** reproduce the blind spot. A100, H100, H200 and L40S were not measured here; the A100/H100 power window in the paper comes from published work.
 - **The NVML total-energy counter is unusable on the laptop** (430–541 W implied at idle), so laptop energy was integrated from 1-second average power instead. On the T4 it worked (H11).
 - **The coverage model is post hoc.** It was fitted after the laptop sweep; the T4 duty sweep that tests it was also decided after the pre-registered T4 run.
-- **Pre-registration timing.** The hand-written registration times are later than some run timestamps for the laptop work, so their order cannot be verified; the paper (§4) and RUNLOG.md state this and report both thresholds where an amendment changed one. The T4 amendment was in the first public commit before the T4 run.
+- **Pre-registration timing.** The hand-written registration times are later than some run timestamps for the laptop work, so their order cannot be verified; the paper (Annex B) and RUNLOG.md state this and report both thresholds where an amendment changed one. The T4 amendment was in the first public commit before the T4 run.
 - **The detector test was declared exploratory.** The strobe experiments and the ≥40% evasion-cost threshold were pre-registered (PREREG.md + Amendment 2); applying matrix-trained detectors to the live runs — the 93.3%-vs-0% headline — was written down in advance but labelled exploratory (Amendment 2, H9). Its prediction, that the all-counter detector would still catch strobed training through memory, failed.
 - **An operator who controls the driver/firmware can spoof all software readings.** This testbed measures what burst timing alone does to counters read through the ordinary NVML interface; it does not bound a determined adversary with host control (see the related work in the paper: Gargiulo & Kulp on external power probing; Poynting on whitebox evasion as the baseline).
 
