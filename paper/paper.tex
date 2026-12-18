@@ -7,7 +7,7 @@
 \begin{abstract}
 Several compute programmes now pay for, or permit, GPU time according to what it was used for, and sooner or later that means trusting a GPU's own telemetry. I test how far an operator who controls only software can make NVIDIA's NVML counters misdescribe the work, and find that the answer mostly depends on one number per counter, which I call its coverage~$\rho$: the share of each refresh period the counter actually looks at.
 
-On a laptop RTX~5050, utilisation and instant power refresh every 500\,ms but look at only about 100\,ms of it ($\rho\approx0.2$). Shifting a fixed load in time moved utilisation anywhere between 0\% and 94\% and instant power between 9 and 91\,W. A detector that flagged 93\% of normal training windows flagged 0--7\% of training timed to the refresh, though the timing cost about 75\% of throughput. A short model accounts for this. A counter with coverage $\rho$ can be made to read idle for any load with duty cycle up to $1-\rho$ and can overstate light work by up to $1/\rho$. Reading it at secret random times does not help; making the counter itself look at a random part of each period does.
+On a laptop RTX~5050, utilisation and instant power refresh every 500\,ms but look at only about 100\,ms of it ($\rho\approx0.2$).\ Shifting a fixed load in time moved utilisation anywhere between 0\% and 94\% and instant power between 9 and 91\,W. A detector that flagged 93\% of normal training windows flagged 0--7\% of training timed to the refresh, though the timing cost about 75\% of throughput. A short model accounts for this. A counter with coverage $\rho$ can be made to read idle for any load with duty cycle up to $1-\rho$ and can overstate light work by up to $1/\rho$. Reading it at secret random times does not help; making the counter itself look at a random part of each period does.
 
 A pre-registered replication on two Tesla~T4s did not find the blind spot. Their utilisation counter refreshes every 203\,ms and misses nothing, and a 50\%-duty load read 46--53\% at every offset. So coverage is a property of a particular counter, chip and driver, and has to be measured. I release a kit that measures it in about half an hour on free cloud GPUs, and I set the result against how fast the compute being verified is growing.
 \end{abstract}
@@ -19,7 +19,7 @@ I found the effect this paper is about by accident. I was checking how quickly N
 
 That would be a curiosity if nobody relied on these counters, but a growing amount of compute policy does, or soon will \cite{sastry2024}. Export rules increasingly want chips to report where they are \cite{mittr2026}, schemes for verifying large training runs want them to report what they computed \cite{shavit2023,baker2025}, and subsidy programmes want them to report what kind of work they did, because the payment depends on it.
 
-I am based in Bengaluru, so the case I know best is India's. The IndiaAI Mission has onboarded about 38,000 GPUs through private cloud providers at an average of about \rupee65 per GPU-hour, with an outlay of \rupee10,371.92\,crore over five years \cite{pib2025}. Foundation-model builders have had close to their whole bill covered, while most other users get about 40\% \cite{theprint2026,outlook2026}. At the quoted rate, running all 38,000 GPUs for a year would cost about \rupee2,164\,crore, a little more than the mission's average annual outlay of \rupee2,074\,crore. The budget is tight enough that it matters which use gets paid for, and someone has to decide what evidence of use to accept. Chinese cities face the same question with their compute vouchers. At least 22 provincial regions have announced \yuan1.53\,billion of them, and Wuhan and Chengdu each now fund \yuan100\,million a year \cite{chinadailyhk2026,tomshw2026}.
+I am based in Bengaluru, so the case I know best is India's. The IndiaAI Mission has onboarded about 38,000 GPUs through private cloud providers, offered to users at a subsidised rate of about \rupee65 per GPU-hour, with an outlay of \rupee10,371.92\,crore over five years \cite{pib2025}. Foundation-model builders have had close to their whole bill covered, while most other users get about 40\% \cite{theprint2026,outlook2026}. Even at that subsidised rate, running all 38,000 GPUs for a year would cost about \rupee2,164\,crore, a little more than the mission's average annual outlay of \rupee2,074\,crore, and the full cost before subsidy is higher still. The budget is tight enough that it matters which use gets paid for, and someone has to decide what evidence of use to accept. Chinese cities face the same question with their compute vouchers. At least 22 provincial regions have announced \yuan1.53\,billion of them, and Wuhan and Chengdu each now fund \yuan100\,million a year \cite{chinadailyhk2026,tomshw2026}.
 
 NVML telemetry is the obvious evidence to reach for. It costs nothing, every cloud provider already collects it, and it carries a lot of information: Rahman and Tajdari separate training from other work with 98\% accuracy using nine NVML counters across nine GPU types \cite{rahman2026}, and a recent prototype checks declared workloads on H100 to B300 nodes from NVML readings taken at 1--10\,Hz \cite{atharva2026}. Others are sceptical. Gargiulo and Kulp argue that whoever controls the machine can spoof these readings \cite{gargiulo2026}, and Poynting argues that evasion should be the default assumption and that telemetry should be read at secret random times \cite{poynting2026}.
 
@@ -151,7 +151,7 @@ Prediction & Result \\
 \midrule
 H1 default power channel is low-pass & Held. A 1\,Hz swing passed at 7.5\% of the 0.25\,Hz response; the instant channel passed it in full. \\
 H2 Detector A on instant power, $k=0$, $\ge95\%$ & Failed. 33.3 / 37.0 / 40.7\% (20 / 30 / 60\,s spectral segments); clean windows 44.4 / 55.6 / 61.1\%. \\
-H3 detection falls with $k$, $\le50\%$ at $k=1$ & 0\% at $k=1$ in every variant; strictly monotone only for 20\,s segments (33, 15, 7, 4, 0\%). A floor effect, since H2 failed. \\
+H3 detection falls with $k$, $\le50\%$ at $k=1$ & 0\%~at~$k=1$ in every variant; strictly monotone only for 20\,s segments (33, 15, 7, 4, 0\%). A floor effect, since H2 failed. \\
 H4 smoothing costs energy & Held. At $k=1$: +28.74\% energy per step, $-3.77\%$ throughput. \\
 H5 all-counter detector survives smoothing & Held. AUC 1.0 at $k=1$, but memory alone gives AUC 1.0; without memory, logistic regression catches 18.5\% of plain training, and power alone 0\%. \\
 H6 instant beats averaged channel for Detector A & Reversed. Averaged: 85--89\% at $k=0$ (100\% on clean windows); instant: 33--41\%. \\
@@ -224,7 +224,7 @@ If a programme can inspect a fixed amount of compute, the share of \emph{new} co
 
 Rules written in absolute power also drift. FLOP per watt for ML hardware doubles about every 3.0 years \cite{epochhardware2023}, so a rule of the form ``this many watts means this much work'' has to tighten by $1-2^{-1/3}=20.6\%$ a year, and after four years the same wattage carries $2^{4/3}\approx2.5\times$ the FLOP. Ratios such as coverage, or reported against true energy, do not drift with efficiency.
 
-Lastly, the place where a fix would have to happen is concentrated. Epoch's central estimate is that Huawei will produce 0.9\,million H100e of AI compute in 2026 against NVIDIA's 23\,million \cite{epochhuawei2026}, a ratio of 0.039, and TSMC took 74\% of foundry revenue in the third quarter of 2026 \cite{trendforce2026}. If one vendor changed how its counters sample, most new AI chips would be covered within a product cycle. That is a much smaller ask than auditing the chips after they ship.
+Lastly, the place where a fix would have to happen is concentrated. Epoch's central estimate is that Huawei will produce 0.9\,million H100e of AI compute in 2026 against NVIDIA's 23\,million \cite{epochhuawei2026}, a ratio of 0.039, and TSMC took 74\% of the top ten foundries' revenue in the third quarter of 2026 \cite{trendforce2026}. If one vendor changed how its counters sample, most new AI chips would be covered within a product cycle. That is a much smaller ask than auditing the chips after they ship.
 
 \begin{figure}[t]
 \centering
@@ -270,7 +270,7 @@ The most useful next step is to measure $\rho$ for utilisation, power and energy
 \midrule
 H1 & Default power channel is low-pass & Held (7.5\%) \\
 H2 & Detector A, $k=0$, $\ge95\%$ at 1\% false positives & Failed (33--41\%) \\
-H3 & Detection falls with $k$; $\le50\%$ at $k=1$ & 0\% at $k=1$; monotone for 20\,s only \\
+H3 & Detection falls with $k$; $\le50\%$ at $k=1$ & 0\%~at~$k=1$; monotone for 20\,s only \\
 H4 & $k=1$ costs energy & Held (+28.74\%) \\
 H5 & All-counter detector survives $k=1$ & Held (AUC 1.0, via memory) \\
 H6 & Instant channel beats averaged for Detector A & Reversed \\

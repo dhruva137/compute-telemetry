@@ -88,7 +88,7 @@ plt.rcParams.update({
     "lines.solid_capstyle": "round",
     "savefig.dpi": 300,
     "savefig.bbox": "tight",
-    "savefig.pad_inches": 0.03,
+    "savefig.pad_inches": 0.06,
     "pdf.fonttype": 42,
     "svg.fonttype": "none",
     "svg.hashsalt": "figures",
@@ -119,7 +119,7 @@ def fig1_trace(out: Path) -> None:
     meta = json.loads((ROOT / "data/sample/strobe_s1_meta.json").read_text())
     T, on = meta["period"], meta["on"]
 
-    picks = [(0.0, "Start offset 0 ms"), (0.25, "Start offset 250 ms")]
+    picks = [(0.0, "Offset 0 ms"), (0.25, "Offset 250 ms")]
     fig, axes = plt.subplots(2, 2, figsize=(FULL_W, 3.3), sharex=True,
                              gridspec_kw={"height_ratios": [1, 1.15], "hspace": 0.18, "wspace": 0.10})
     span = 2.0
@@ -137,7 +137,7 @@ def fig1_trace(out: Path) -> None:
         a_p.step(x, s.p_instant_mw / 1e3, where="post", color=C1, lw=1.5, label="instant power")
         a_p.step(x, s.p_average_mw / 1e3, where="post", color=C2, lw=1.5, label="1-second average")
         sweep = {round(p["phase_s"], 3): p["util"] for p in load("results/results.json")["strobe_s1"]["phases"]}
-        a_u.set_title(f"{head}: utilisation reads {sweep[round(ph, 3)]:.1f}%", loc="left")
+        a_u.set_title(f"{head}: utilisation {sweep[round(ph, 3)]:.1f}%", loc="left")
         a_u.set_ylim(-4, 104)
         a_p.set_ylim(0, 100)
         a_u.set_yticks([0, 50, 100])
@@ -400,7 +400,7 @@ def fig7_growth(out: Path) -> None:
     a2.set_xticks([0, 1, 2, 3, 4])
     a2.set_xlabel("years after mid-2026")
     a2.set_ylabel("relative to mid-2026 (%)")
-    panel_label(a2, "b", "What a fixed check keeps up with")
+    panel_label(a2, "b", "Keeping up with growth")
     save(fig, out, "fig7_growth")
 
 
