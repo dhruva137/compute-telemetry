@@ -39,9 +39,7 @@ Inputs (committed analysis outputs, no raw data needed):
     data/raw/live_strobe_r*_meta.json   (optional) logged length of one micro-step
 
 Outputs:
-    results/model_sampling.json
-    figures/fig5_window_model.{png,svg}
-    figures/fig6_defences.{png,svg}
+    results/model_sampling.json   (scripts/figures.py draws Figures 2, 3 and 5 from it)
 
 Run from anywhere:  python scripts/model_sampling.py
 """
@@ -52,13 +50,8 @@ import json
 from pathlib import Path
 
 import numpy as np
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[1]
-BLUE, AMBER, GREEN, INK, FAINT = "#1f4e79", "#e8951c", "#3a7d44", "#333333", "#777777"
 
 T_LAPTOP = 0.500   # refresh period measured on the RTX 5050 (results: ~500 ms medians)
 B_S1 = 0.250       # S1 burst length (scripts/strobe.py: ON = 0.250)
@@ -156,7 +149,6 @@ def main() -> None:
     ap.add_argument("--live", default=str(ROOT / "results" / "live.json"))
     ap.add_argument("--raw-dir", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--out", default=str(ROOT / "results" / "model_sampling.json"))
-    ap.add_argument("--fig-dir", default=str(ROOT / "figures"))
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -270,73 +262,6 @@ def main() -> None:
         "defences": defences,
     }
     Path(args.out).write_text(json.dumps(out, indent=1))
-
-    # ------------------------------------------------------------- figures
-    fig_dir = Path(args.fig_dir)
-    fig_dir.mkdir(parents=True, exist_ok=True)
-
-    fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.0), dpi=110, gridspec_kw={"width_ratios": [1, 1]})
-    ax = axes[0]
-    grid = np.linspace(0, T_LAPTOP, 201)
-    mu = fit_u["gain"] * window_fraction(grid, B_S1, fit_u["w_s"], fit_u["theta_s"], T_LAPTOP)
-    ax.plot(grid * 1000, mu, color=BLUE, lw=1.8, label=f"model, window {fit_u['w_s']*1000:.0f} ms")
-    ax.scatter(ph * 1000, util, color=BLUE, zorder=3, s=28, label="measured utilisation")
-    ax2 = ax.twinx()
-    mp = fit_p["gain"] * window_fraction(grid, B_S1, fit_p["w_s"], fit_p["theta_s"], T_LAPTOP) + fit_p["baseline"]
-    ax2.plot(grid * 1000, mp, color=AMBER, lw=1.4, ls="--")
-    ax2.scatter(ph * 1000, inst, color=AMBER, marker="s", s=22, zorder=3, label="measured instant power")
-    ax.set_xlabel("start of the 250 ms burst within the 500 ms refresh (ms)")
-    ax.set_ylabel("utilisation (%)", color=BLUE)
-    ax2.set_ylabel("instant power (W)", color=AMBER)
-    ax.set_ylim(-5, 105); ax2.set_ylim(0, 100)
-    ax.set_title("Same work, ten timings: a 100 ms window explains it", fontsize=10, color=INK)
-    h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-    ax.legend(h1 + h2, l1 + l2, fontsize=7.5, loc="upper center", bbox_to_anchor=(0.5, 0.93), frameon=True, framealpha=0.95, edgecolor="none")
-
-    ax = axes[1]
-    for key, ls in (("sigma_0ms", "-"), ("sigma_25ms", "--"), ("sigma_50ms", ":")):
-        lab = key.replace("sigma_", "timing error ").replace("ms", " ms")
-        ax.plot(duties * 100, np.array(sim[key]["hide"]) * 100, color=BLUE, ls=ls, lw=1.6, label=f"hide, {lab}")
-        ax.plot(duties * 100, np.array(sim[key]["inflate"]) * 100, color=AMBER, ls=ls, lw=1.6, label=f"inflate, {lab}")
-    ax.plot([0, 100], [0, 100], color=GREEN, lw=1.2, label="gap-free counter (= true duty)")
-    ax.scatter([40, 40, 40], [live["H8"][r]["util"] for r in sorted(live["H8"])], color="black", s=22,
-               zorder=4, label="live strobe runs (measured)")
-    ax.scatter([50, 50], [s1["phases"][0]["util"], 0.0], color="black", marker="x", s=30, zorder=4,
-               label="S1 sweep, best and worst timing")
-    ax.set_xlabel("share of each period the GPU actually works (%)")
-    ax.set_ylabel("what the utilisation counter reports (%)")
-    ax.set_xlim(0, 100); ax.set_ylim(-3, 103)
-    ax.set_title("Timing decides the reading, not the work", fontsize=10, color=INK)
-    ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.02, 1.0), frameon=False)
-    fig.text(0.01, 0.01, "Source: results/model_sampling.json (post-hoc model fitted to the S1 sweep)",
-             fontsize=7, color=FAINT)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
-    for ext in ("png", "svg"):
-        fig.savefig(fig_dir / f"fig5_window_model.{ext}")
-    plt.close(fig)
-
-    fig, ax = plt.subplots(figsize=(6.6, 3.6), dpi=110)
-    secs = np.linspace(0, 3, 301)
-    for name, col in (("RTX 5050 utilisation (fitted here)", BLUE), ("A100 / H100 power (Yang et al.)", AMBER)):
-        cw, cT = channels[name]
-        r = cw / cT
-        for d, ls in ((0.25, "-"), (0.5, "--")):
-            p = np.maximum(0, 1 - d - r) ** np.floor(secs / cT)
-            ax.plot(secs, p, color=col, ls=ls, lw=1.6, label=f"{name.split(' (')[0]}, {int(d*100)}% duty")
-    ax.axhline(1.0, color=FAINT, lw=0.8)
-    ax.text(2.98, 1.25, "reader-side random sampling stays here (every read can be zero)",
-            fontsize=7, color=FAINT, ha="right", va="bottom")
-    ax.set_yscale("log"); ax.set_ylim(1e-12, 20)
-    ax.set_xlabel("seconds of evasion")
-    ax.set_ylabel("chance every reading looks idle")
-    ax.set_title("Randomness has to live in the counter, not the reader", fontsize=10, color=INK)
-    ax.legend(fontsize=7, frameon=False, loc="lower left")
-    fig.text(0.01, 0.01, "Source: results/model_sampling.json (closed form, checked by simulation)",
-             fontsize=7, color=FAINT)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
-    for ext in ("png", "svg"):
-        fig.savefig(fig_dir / f"fig6_defences.{ext}")
-    plt.close(fig)
 
     print(f"window (util)  w = {fit_u['w_s']*1000:.1f} ms  rmse {fit_u['rmse']:.2f} pp")
     print(f"window (power) w = {fit_p['w_s']*1000:.1f} ms  rmse {fit_p['rmse']:.2f} W")

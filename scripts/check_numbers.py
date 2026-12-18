@@ -67,9 +67,8 @@ for k in ("util", "inst_minus_idle_W", "avg_over_idle", "throughput_cost"):
     close(f"H8 r0 {k}", S["H8"]["r0"][k], L["H8"]["r0"][k], 1e-9)
 
 # 3. post-hoc window model and growth numbers (no raw data needed for the fit)
-figs = work / "figures"
-run("scripts/model_sampling.py", "--raw-dir", work / "no_raw", "--out", res / "model_sampling.json", "--fig-dir", figs)
-run("scripts/geo_growth.py", "--model", res / "model_sampling.json", "--out", res / "geo_growth.json", "--fig-dir", figs)
+run("scripts/model_sampling.py", "--raw-dir", work / "no_raw", "--out", res / "model_sampling.json")
+run("scripts/geo_growth.py", "--model", res / "model_sampling.json", "--out", res / "geo_growth.json")
 M0 = json.loads((ROOT / "results/model_sampling.json").read_text())
 M1 = json.loads((res / "model_sampling.json").read_text())
 for k in ("fit_utilisation", "fit_instant_power"):
@@ -116,6 +115,10 @@ if t4p.exists():
         close(f"T4 duty {float(d):.2f} mean util / 100d", float(np.mean(u)) / (100 * float(d)), 1.0, 0.05)
 else:
     print("skip results/t4.json not present")
+
+# 6. every figure redraws from the committed results
+run("scripts/figures.py", "--out-dir", work / "figures")
+print("ok   figures.py drew all seven figures")
 
 print(f"\n{'ALL OK' if not fails else f'{len(fails)} FAILED'}")
 sys.exit(1 if fails else 0)

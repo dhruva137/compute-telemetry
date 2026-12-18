@@ -33,37 +33,35 @@ A GPU's built-in telemetry (utilisation, power, clocks, memory) is the cheapest 
 
 Every number comes from the committed outputs in [results/](results/). The detector test and the window model are post hoc or exploratory; see [Limitations](#limitations).
 
-**Fig. 1 — the timing blind spot.** Same 50%-duty load at 2.000 Hz, ten phase offsets across the ~500 ms NVML refresh grid: point-sampled counters swing from idle-like to full-load readings, while the 1-second average barely moves.
+**Figure 1.** The same 50%-duty load, started at two offsets within the laptop's 500 ms refresh. At 0 ms utilisation reads 95%; at 250 ms it reads 0%. The 1-second average power barely moves.
 
-![Timing blind spot](figures/fig1_timing_blindspot.png)
+![What the counter sees at two start offsets](figures/fig1_trace.png)
 
-**Fig. 2 — what the detector sees.** Trained on the 32-run matrix, applied unchanged to the 6 live runs.
+**Figure 2.** All ten offsets, with a model in which the counter only looks at about 100 ms of each 500 ms refresh.
 
-![Detection](figures/fig2_detection.png)
+![Phase sweep and fitted window model](figures/fig2_phase_sweep.png)
 
-**Fig. 3 — what evasion costs.** Each strobed run versus its paired plain run; the pre-registered threshold was a loss of at least 40%.
+**Figure 3.** What a timed load can make a counter report, given the share ρ of each refresh the counter actually looks at.
 
-![Evasion cost](figures/fig3_evasion_cost.png)
+![Reachable readings by coverage](figures/fig3_bounds.png)
 
-**Fig. 4 — the one honest tell.** Training leaves a ~2.4× larger memory footprint than inference (though removing memory features does not fix the detector's miss above).
+**Figure 4.** The detector catches normal training and misses timed training, and the timing costs about 75% of throughput.
 
-![Memory footprint](figures/fig4_memory.png)
+![Detector and cost of timing](figures/fig4_detector.png)
 
-**Fig. 5 — the coverage model** fitted to the laptop, and **Fig. 6 — where randomness has to live** (in the counter, not the reader).
+**Figure 5.** Randomising when you read the counter does nothing. Randomising where the counter looks does almost everything.
 
-![Window model](figures/fig5_window_model.png)
+![Where the randomness has to live](figures/fig5_defences.png)
 
-![Defences](figures/fig6_defences.png)
+**Figure 6.** The Tesla T4 replication: no blind spot, and utilisation tracks the true duty cycle.
 
-**Fig. 7 — the growth lens.** How fast a fixed verification effort falls behind the compute build-out.
+![T4 replication](figures/fig6_t4.png)
+
+**Figure 7.** How fast a fixed verification effort falls behind the compute build-out.
 
 ![Growth](figures/fig7_growth.png)
 
-**Fig. 8 — the T4 replication.** Left: the laptop's 0–94% swing against flat T4 readings. Right: T4 utilisation tracks the true duty cycle, as a gap-free counter should.
-
-![T4 replication](figures/fig8_t4.png)
-
-Figs. 1–4 regenerate with `python scripts/make_report_figures.py`; Fig. 5–6 with `scripts/model_sampling.py`, Fig. 7 with `scripts/geo_growth.py`, Fig. 8 with `scripts/analyze_t4.py --fig-from results/t4.json` (all PNG + SVG).
+All seven figures redraw from the committed results with `python scripts/figures.py` (PDF, SVG and 300 dpi PNG; no GPU needed).
 
 ## Why it matters
 
@@ -78,7 +76,7 @@ compute-telemetry/
 ├── paper/
 │   ├── paper.tex              # Paper body (pastes into any shared Overleaf template)
 │   ├── report.tex             # Standalone wrapper: documentclass, fonts, title block
-│   ├── refs.bib               # 23 references
+│   ├── refs.bib               # 28 references
 │   ├── report.pdf             # Rendered paper (14 pp, A4)
 │   └── paper.docx             # Editable Word version
 ├── scripts/
@@ -92,12 +90,12 @@ compute-telemetry/
 │   ├── strobe_live.py         # Calibrated strobe training runs (PREREG Amendment 2)
 │   ├── analyze_main.py        # Pre-registered main analysis → results/results.json, results/windows.csv
 │   ├── analyze_live.py        # Live-run analysis (H8, H9) → results/live.json
-│   ├── make_report_figures.py # Figs 1–4 from the results JSONs
+│   ├── figures.py             # Draws all seven figures from results/ (PDF, SVG, PNG)
 │   ├── refresh.py             # Fits a counter's refresh period from when its value changes (self-test included)
 │   ├── window_fit.py          # Per-reading coverage estimator: fits each counter's window w and ρ = w/T
-│   ├── model_sampling.py      # Coverage model P1–P5, closed form checked by simulation → Figs 5–6
-│   ├── geo_growth.py          # Growth and Asia-Pacific arithmetic → results/geo_growth.json, Fig 7
-│   ├── analyze_t4.py          # T4 replication: H10/H11 verdicts, refresh and window fits → results/t4.json, Fig 8
+│   ├── model_sampling.py      # Coverage model P1–P5, closed form checked by simulation → results/model_sampling.json
+│   ├── geo_growth.py          # Growth and Asia-Pacific arithmetic → results/geo_growth.json
+│   ├── analyze_t4.py          # T4 replication: H10/H11 verdicts, refresh and window fits → results/t4.json
 │   └── check_numbers.py       # Recomputes every headline number and checks it against results/ (runs in CI)
 ├── data/
 │   ├── sample/                # 3 example runs, committed (see "Sample data")
@@ -106,10 +104,10 @@ compute-telemetry/
 │   ├── results.json           # Main-matrix + strobe S1/S2 analysis
 │   ├── live.json              # Calibrated strobe runs: per-run stats, H8, H9
 │   ├── windows.csv            # Per-window detector features (60 s windows, 15 s hop)
-│   ├── model_sampling.json    # Coverage-model numbers behind Figs 5–6
+│   ├── model_sampling.json    # Coverage-model numbers behind Figs 2, 3 and 5
 │   ├── geo_growth.json        # Growth lens and Asia-Pacific numbers
 │   └── t4.json                # T4 replication summary (raw T4 traces stay in the private Kaggle output)
-├── figures/                   # fig1–fig8 (PNG + SVG)
+├── figures/                   # fig1–fig7 (PDF + SVG + PNG)
 ├── docs/
 │   ├── REPRODUCING.md         # Environment, pipeline order, validation numbers, sample quickstart
 │   └── strategy/              # Compute-governance strategy notes
@@ -132,7 +130,7 @@ python strobe_live.py plain  ../data/raw/live_plain_r0  120    # repeat both for
 cd ..
 python scripts/analyze_main.py                # → results/results.json, results/windows.csv
 python scripts/analyze_live.py                # → results/live.json
-python scripts/make_report_figures.py          # → figures/fig1–fig4 (.png + .svg)
+python scripts/figures.py                     # → figures/fig1–fig7 (.pdf, .svg, .png)
 ```
 
 No GPU? `python scripts/check_numbers.py` recomputes every headline number (laptop sweep, H8, window fits, T4 verdicts, growth arithmetic) from the committed data and results in under a minute. To measure ρ on another GPU, run `kaggle/phase_sweep/sweep.py` and `kaggle/duty_sweep/duty_sweep.py` on it (about 30 minutes on Kaggle's free T4s), then `python scripts/analyze_t4.py --t4-dir <outputs> --out t4_full.json --compact t4.json`.

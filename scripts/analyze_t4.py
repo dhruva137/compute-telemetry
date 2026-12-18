@@ -7,7 +7,7 @@ Inputs (--t4-dir, the Kaggle notebook's outputs):
 Optional (--laptop-dir): data/sample/strobe_s1_* from this repo, to run the same per-reading
 estimator on the laptop S1 sweep so both coverages come from one method.
 
-Writes --out (results/t4.json) and, with --fig-dir, fig8_t4 (PNG + SVG).
+Writes --out and --compact (results/t4.json). scripts/figures.py draws Figure 6 from the compact file.
 
 Pre-registered rules (PREREG.md, Amendment 3):
   H10 holds if, for at least one GPU and one period, some offset reads mean util <= 5% and another
@@ -30,13 +30,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from window_fit import fit_window, profile_w, readings, refresh_grid  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-ap.add_argument("--t4-dir", help="Kaggle outputs (full analysis)")
+ap.add_argument("--t4-dir", required=True, help="Kaggle outputs")
 ap.add_argument("--laptop-dir", default=None)
 ap.add_argument("--out", help="full results JSON (with fit profiles)")
 ap.add_argument("--compact", help="compact results JSON (results/t4.json): everything the paper, "
-                "check_numbers.py and fig8 use; printed to stdout with its sha256")
-ap.add_argument("--fig-dir", default=None)
-ap.add_argument("--fig-from", help="draw fig8 from an existing compact JSON (no raw data needed)")
+                "check_numbers.py and figures.py use; printed to stdout with its sha256")
 args = ap.parse_args()
 
 
@@ -62,63 +60,6 @@ def laptop_s1_util_by_phase(L):
     return ys
 
 
-def draw_fig8(c, laptop_util, fig_dir):
-    """c: compact results dict; laptop_util: S1 util by phase (list of 10) or None."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    BLUE, AMBER, INK, FAINT = "#1f4e79", "#e8951c", "#333333", "#777777"
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(10.5, 4.1), gridspec_kw={"wspace": 0.28})
-    fig.patch.set_facecolor("white")
-    for ax in (a1, a2):
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-        ax.tick_params(colors=INK, labelsize=8.5)
-        ax.grid(axis="y", color="#dddddd", linewidth=0.6)
-    if laptop_util:
-        a1.plot(np.arange(len(laptop_util)) / len(laptop_util), laptop_util, "o-", color=AMBER, lw=1.8,
-                ms=5, label="Laptop RTX 5050, 0.5 s period")
-    T_u = c["refresh"]["duty_sweep_gpu0"]["util_gpu"]["fit_s"]
-    for gi, g in enumerate(sorted(c["phase_util"])):
-        per = min(c["phase_util"][g], key=lambda p: abs(float(p) - T_u))
-        ys = c["phase_util"][g][per]
-        a1.plot(np.arange(len(ys)) / len(ys), ys, "s-", color=BLUE, alpha=1 - 0.35 * gi, lw=1.8, ms=5,
-                label=f"T4 GPU {g}, {float(per):.1f} s period")
-    a1.set_ylim(-3, 103)
-    a1.set_xlabel("Start offset (fraction of the load's period)", fontsize=9.5, color=INK)
-    a1.set_ylabel("Mean reported utilisation (%)", fontsize=9.5, color=INK)
-    a1.set_title("Same 50%-duty load, ten start offsets", fontsize=10.5, color="#111111", loc="left")
-    a1.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 1.0))
-    dd = np.linspace(0, 1, 201)
-    for rho, col, lab in ((0.2, AMBER, r"$\rho=0.2$ (laptop)"), (1.0, BLUE, r"$\rho=1$ (gap-free)")):
-        lo = 100 * np.clip((dd - (1 - rho)) / rho, 0, 1)
-        hi = 100 * np.clip(dd / rho, 0, 1)
-        a2.fill_between(dd, lo, hi, color=col, alpha=0.12, lw=0)
-        a2.plot(dd, lo, color=col, lw=1, alpha=0.7)
-        a2.plot(dd, hi, color=col, lw=1, alpha=0.7, label=f"Model range, {lab}")
-    du = c["duty_util"]
-    xs = [float(d) for d in du for _ in du[d]]
-    a2.scatter(xs, [u for d in du for u in du[d]], s=14, color=INK, zorder=3,
-               label=f"T4 runs ({len(next(iter(du.values())))} offsets per duty)")
-    a2.set_xlabel("Duty cycle of the load", fontsize=9.5, color=INK)
-    a2.set_ylabel("Mean reported utilisation (%)", fontsize=9.5, color=INK)
-    a2.set_title("T4 duty sweep (post hoc)", fontsize=10.5, color="#111111", loc="left")
-    a2.set_xlim(0, 1); a2.set_ylim(-3, 103)
-    a2.legend(frameon=False, fontsize=8, loc="upper left")
-    fig.text(0.012, 0.01, "Source: results/t4.json (Kaggle T4 x2, driver " + c["device"]["driver"] + ")",
-             fontsize=7.5, color=FAINT)
-    fig.subplots_adjust(left=0.07, right=0.98, top=0.9, bottom=0.17)
-    fd = Path(fig_dir); fd.mkdir(parents=True, exist_ok=True)
-    for ext in ("png", "svg"):
-        fig.savefig(fd / f"fig8_t4.{ext}", dpi=200 if ext == "png" else None, facecolor="white")
-
-
-if args.fig_from:
-    draw_fig8(json.loads(Path(args.fig_from).read_text()),
-              laptop_s1_util_by_phase(args.laptop_dir) if args.laptop_dir else None, args.fig_dir or ".")
-    sys.exit(0)
-if not args.t4_dir:
-    ap.error("--t4-dir is required unless --fig-from is given")
 D = Path(args.t4_dir)
 
 
@@ -266,6 +207,3 @@ print("COMPACT_BEGIN")
 print(txt, end="")
 print("COMPACT_END")
 print("sha256", hashlib.sha256(txt.encode()).hexdigest(), len(txt))
-
-if args.fig_dir:
-    draw_fig8(compact, out.get("window_fit_laptop", {}).get("s1_util_by_phase"), args.fig_dir)

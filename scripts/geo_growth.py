@@ -8,8 +8,7 @@ results/model_sampling.json. Assumptions that are not in a source are named
 in ASSUMPTIONS below and written into the output.
 
 Outputs:
-    results/geo_growth.json
-    figures/fig7_growth.{png,svg}
+    results/geo_growth.json   (scripts/figures.py draws Figure 7 from it)
 
 Run from anywhere:  python scripts/geo_growth.py
 """
@@ -22,13 +21,8 @@ import math
 from pathlib import Path
 
 import numpy as np
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[1]
-BLUE, AMBER, GREEN, INK, FAINT = "#1f4e79", "#e8951c", "#3a7d44", "#333333", "#777777"
 
 # Not from a source: stated here so every derived number shows what it rests on.
 ASSUMPTIONS = {
@@ -49,7 +43,6 @@ def main() -> None:
     ap.add_argument("--sources", default=str(ROOT / "data" / "public" / "apac_compute_sources.csv"))
     ap.add_argument("--model", default=str(ROOT / "results" / "model_sampling.json"))
     ap.add_argument("--out", default=str(ROOT / "results" / "geo_growth.json"))
-    ap.add_argument("--fig-dir", default=str(ROOT / "figures"))
     args = ap.parse_args()
 
     src = load_sources(Path(args.sources))
@@ -117,42 +110,6 @@ def main() -> None:
         "sources": {k: {"value": r["value"], "unit": r["unit"], "url": r["url"]} for k, r in src.items()},
     }
     Path(args.out).write_text(json.dumps(out, indent=1))
-
-    # ---- figure -----------------------------------------------------------
-    fig, axes = plt.subplots(1, 2, figsize=(11.0, 3.9), dpi=110)
-    ax = axes[0]
-    q = np.linspace(0, 9, 100)  # quarters after Q1 2024
-    adds = v["global_additions_q1_2024"] * np.exp(g * q / 4)
-    t = 2024.0 + q / 4
-    ax.plot(t, adds, color=BLUE, lw=1.8, label="new capacity per quarter (fit)")
-    ax.scatter([2024.0, 2026.25], [v["global_additions_q1_2024"], v["global_additions_q2_2026"]],
-               color="black", s=24, zorder=3, label="Epoch AI estimates")
-    ax.set_yscale("log")
-    ax.set_ylabel("million H100-equivalents")
-    ax.set_xlabel("year")
-    ax.set_title(f"Speed: new capacity doubles every {growth['doubling_months']:.0f} months",
-                 fontsize=10, color=INK)
-    ax.legend(fontsize=7.5, frameon=False, loc="upper left")
-
-    ax = axes[1]
-    yrs = 2026.5 + horizon
-    ax.plot(yrs, np.exp(-g * horizon), color=BLUE, lw=1.8,
-            label="share of each year's new chips a fixed audit team covers")
-    ax.plot(yrs, 2 ** (-horizon / eff_doubling), color=AMBER, lw=1.8, ls="--",
-            label="power anomaly that hides the same compute")
-    ax.set_ylim(0, 1.05)
-    ax.set_xlabel("year")
-    ax.set_ylabel("relative to mid-2026")
-    ax.set_title("The verification target moves every year", fontsize=10, color=INK)
-    ax.legend(fontsize=7.5, frameon=False, loc="upper right")
-    fig.text(0.01, 0.01, "Source: results/geo_growth.json; inputs in data/public/apac_compute_sources.csv "
-             "(Epoch AI capacity and hardware trends)", fontsize=7, color=FAINT)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
-    fig_dir = Path(args.fig_dir)
-    fig_dir.mkdir(parents=True, exist_ok=True)
-    for ext in ("png", "svg"):
-        fig.savefig(fig_dir / f"fig7_growth.{ext}")
-    plt.close(fig)
 
     print(json.dumps({"growth": growth, "moving_target": target, "asia_pacific": apac}, indent=1))
 

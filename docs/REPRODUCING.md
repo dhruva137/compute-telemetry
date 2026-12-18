@@ -14,7 +14,7 @@ In one line:
 
 > `telemetry.py` (shared NVML sampler **module**, imported by every runner —
 > never run directly) → `prep_data.py` → `run_matrix.py` / `strobe_live.py`
-> → `analyze_main.py` → `analyze_live.py` → `make_report_figures.py`
+> → `analyze_main.py` → `analyze_live.py` → `figures.py`
 
 ---
 
@@ -140,13 +140,15 @@ Computes per-run telemetry summaries, the H8 verdicts per repeat (throughput cos
 against the pre-registered ≥40% threshold), and H9: the matrix-trained detectors
 applied unchanged to the live windows.
 
-## 7. Figures — `make_report_figures.py`
+## 7. Figures — `figures.py`
 
 ```bash
-python scripts/make_report_figures.py   # → figures/fig1…fig4 (.png + .svg)
+python scripts/figures.py   # → figures/fig1…fig7 (.pdf, .svg, .png)
 ```
 
-Reads only `results/results.json` and `results/live.json` — no raw data needed.
+Reads only the committed files in `results/`, one sample trace in `data/sample/` and
+`data/public/apac_compute_sources.csv`, so no raw data and no GPU are needed. Output is
+byte-identical between runs with the pinned matplotlib.
 
 ## 8. Validate against the committed results
 
@@ -250,7 +252,7 @@ script on any NVIDIA GPU with NVML, and were run on Kaggle's free "GPU T4 x2" ma
 
    ```bash
    python scripts/analyze_t4.py --t4-dir <outputs> --laptop-dir data/sample \
-       --out t4_full.json --compact results/t4.json --fig-dir figures
+       --out t4_full.json --compact results/t4.json
    ```
 
    This prints the H10 and H11 verdicts, the refresh and window fits, and the compact
@@ -259,9 +261,8 @@ script on any NVIDIA GPU with NVML, and were run on Kaggle's free "GPU T4 x2" ma
 The reference run (18 Dec 2026, driver 580.178.04) gave: H10 failed (mean utilisation
 46.5–52.5% at every offset and period), H11 held (energy vs integrated power, max 9.3%,
 mean 3.0%), utilisation refresh 203 ms with ρ ≈ 1. Its raw CSVs stay in the private
-Kaggle output; `results/t4.json` is the summary, and `python scripts/analyze_t4.py
---fig-from results/t4.json --laptop-dir data/sample --fig-dir figures` redraws Fig. 8
-from it alone.
+Kaggle output; `results/t4.json` is the summary, and `scripts/figures.py` draws
+Figure 6 from it alone.
 
 ## 9b. Model, growth lens and the number check
 

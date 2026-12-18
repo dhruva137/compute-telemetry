@@ -38,7 +38,7 @@ jobs:
       - name: Rebuild report figures
         env:
           MPLBACKEND: Agg
-        run: python scripts/make_report_figures.py --out-dir "$RUNNER_TEMP/figures"
+        run: python scripts/figures.py --out-dir "$RUNNER_TEMP/figures"
 
       - uses: actions/upload-artifact@v4
         with:
