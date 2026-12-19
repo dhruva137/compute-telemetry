@@ -1,12 +1,3 @@
-% ==== FINAL PAPER ====
-% Body only; compile through report.tex (pdflatex, bibtex, pdflatex x2).
-% Every number below is recomputed by scripts/check_numbers.py or read from
-% results/*.json; the source of each is named in the text or a caption.
-% Figures are drawn by scripts/figures.py.
-%
-% Layout: a policy memo first (Sections 1-6), then a technical annex
-% (Appendices A-K) with the full method, model and results.
-
 \renewcommand{\abstractname}{Key points}
 \begin{abstract}
 \begin{itemize}\setlength{\itemsep}{3pt}
@@ -164,7 +155,6 @@ To test it, I ran what I call the S1 sweep. I held the work fixed, a matrix-mult
 \label{fig:trace}
 \end{figure}
 
-
 I did not go looking for this. A load that happens to run at a multiple of the refresh rate is enough to produce it, so I expect other people will stumble on it too, some of them on purpose.
 
 \section{A one-parameter model}
@@ -288,7 +278,6 @@ The reason is that the T4's utilisation counter misses nothing. It refreshes eve
 
 H11 predicted that the T4's cumulative energy counter would match the integral of the averaged power channel within 10\%. Over the 80 pre-registered runs the largest gap was 9.3\% and the mean 3.0\%, so it held. In the post-hoc duty sweep, where the load switches more sharply, single runs differed by up to 24\%. With only an averaged power channel to compare against I cannot tell which of the two is wrong, so I count H11 as a narrow pass and not as evidence that the T4 energy counter is exact.
 
-
 This changes what the laptop result means. The finding is that coverage varies by device and driver, from about 0.2 on a current consumer laptop to about 1 on a 2018 data-centre card, and that nothing in the API tells a verifier which it is dealing with. A programme that pays on telemetry should measure $\rho$ for each counter on each SKU and driver it accepts, which the kit does in half an hour. Two T4s from one cloud are a small sample. The A100/H100 figure in Table~\ref{tab:rho} comes from other work \cite{yang2023}, and I have not measured an H100 myself.
 
 \section{Growth arithmetic}
@@ -314,7 +303,6 @@ If a programme can inspect a fixed amount of compute, the share of \emph{new} co
 Rules written in absolute power also drift. FLOP per watt for ML hardware doubles about every 3.0 years \cite{epochhardware2023}, so a rule of the form ``this many watts means this much work'' has to tighten by $1-2^{-1/3}=20.6\%$ a year, and after four years the same wattage carries $2^{4/3}\approx2.5\times$ the FLOP. Ratios such as coverage, or reported against true energy, do not drift with efficiency.
 
 Lastly, the place where a fix would have to happen is concentrated. Epoch's central estimate is that Huawei will produce 0.9\,million H100e of AI compute in 2026 against NVIDIA's 23\,million \cite{epochhuawei2026}, a ratio of 0.039, and TSMC took 74\% of the top ten foundries' revenue in the third quarter of 2026 \cite{trendforce2026}. If one vendor changed how its counters sample, most new AI chips would be covered within a product cycle. That is a much smaller ask than auditing the chips after they ship.
-
 
 \section{Related work}
 \label{sec:related}

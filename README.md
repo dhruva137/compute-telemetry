@@ -76,6 +76,7 @@ compute-telemetry/
 ├── paper/
 │   ├── paper.tex              # Paper body (pastes into any shared Overleaf template)
 │   ├── report.tex             # Standalone wrapper: documentclass, fonts, title block
+│   ├── overleaf/, overleaf.zip # main.tex in one file + figures; opens straight in Overleaf
 │   ├── refs.bib               # 28 references
 │   ├── report.pdf             # Rendered paper (17 pp, A4: policy memo + technical annex)
 │   └── paper.docx             # Editable Word version

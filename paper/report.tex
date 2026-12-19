@@ -1,46 +1,22 @@
-% =====================================================================
-%  report.tex — standalone wrapper for the final paper
-%
-%    "When the counter blinks: GPU telemetry, timed workloads,
-%     and what a compute verifier should trust"
-%    Dhruva P Gowda — Compute Governance Career Accelerator, Cohort 1
-%
-%
-%  The paper body lives in paper.tex; this wrapper supplies the
-%  document class, fonts, page layout, title block and bibliography.
-%  Compile from this file's own directory (paper/):
-%
-%      pdflatex -interaction=nonstopmode -halt-on-error -enable-installer report.tex
-%      bibtex report
-%      pdflatex -interaction=nonstopmode -halt-on-error -enable-installer report.tex
-%      pdflatex -interaction=nonstopmode -halt-on-error -enable-installer report.tex
-%
-%  (equivalently:  latexmk -pdf report.tex )
-% =====================================================================
 \documentclass[11pt]{article}
 
-% ------------------------------------------------ font ----------------
 \usepackage[T1]{fontenc}
-\IfFileExists{XCharter.sty}{\usepackage{XCharter}}{\usepackage{charter}} % Charter serif (falls back to PSNFSS Charter)
-\renewcommand{\ttdefault}{lmtt}  % Latin Modern mono: Type 1, no bitmap pk
+\IfFileExists{XCharter.sty}{\usepackage{XCharter}}{\usepackage{charter}}
+\renewcommand{\ttdefault}{lmtt}
 
-% ------------------------------------------------ layout --------------
 \usepackage[a4paper,top=1in,bottom=1in,left=1.15in,right=1.15in]{geometry}
-\usepackage{microtype}        % character protrusion + font expansion
+\usepackage{microtype}
 \usepackage{xcolor}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{amsmath,amssymb}
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage{float}
-\usepackage{flafter}         % floats never appear before their first mention
+\usepackage{flafter}
 \emergencystretch=3em
-\frenchspacing                % uniform inter-sentence spacing
-\pagestyle{plain}             % no page headers; page number bottom centre
+\frenchspacing
+\pagestyle{plain}
 
-% ------------------------------------------------ title metadata ------
-% Edit these four lines to change the title block and the PDF metadata.
-% The subtitle is given to PDF metadata without the manual line break.
 \newcommand{\papertitle}{When the counter blinks: GPU telemetry, timed workloads, and what a compute verifier should trust}
 \newcommand{\rupee}{Rs\,}
 \newcommand{\yuan}{CNY\,}
@@ -56,8 +32,7 @@
 \newcommand{\paperauthor}{Dhruva P Gowda}
 \newcommand{\paperdate}{18 December 2026}
 
-% ------------------------------------------------ hyperref ------------
-\definecolor{linkblue}{RGB}{23,69,124}   % dark blue for links and cites
+\definecolor{linkblue}{RGB}{23,69,124}
 \usepackage[
   colorlinks=true,
   linkcolor=linkblue,
@@ -72,12 +47,11 @@
   pdfsubject={\papersubtitle},
   pdfkeywords={GPU telemetry, NVML, compute governance, workload verification, IndiaAI, AI policy}
 }
-\usepackage{bookmark}          % robust, one-pass PDF bookmarks
-\usepackage{xurl}             % let long URLs break at any character
+\usepackage{bookmark}
+\usepackage{xurl}
 
 \begin{document}
 
-% ------------------------------------------------ title block ---------
 \begin{center}
   {\LARGE\bfseries \papertitle\par}
   \vspace{8pt}
@@ -89,19 +63,9 @@
 \end{center}
 \vspace{6pt}
 
-% ------------------------------------------------ body ----------------
-% ---------------------------------------------------------------------
-% >>> FOR THE FINAL / SUBMISSION BUILD: replace the \input line below
-%     with
-%         \input{paper.tex}
-%     (the live, author-maintained body).  The snapshot is a frozen
-%     copy kept only so this wrapper's test build stays reproducible.
-% ---------------------------------------------------------------------
 \input{paper.tex}
-% ---------------------------------------------------------------------
 
-% ------------------------------------------------ references ----------
 \bibliographystyle{unsrt}
-\bibliography{refs}           % refs.bib lives next to this file
+\bibliography{refs}
 
 \end{document}
