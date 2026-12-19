@@ -33,6 +33,7 @@
 \usepackage{amsmath,amssymb}
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage{float}
+\usepackage{flafter}         % floats never appear before their first mention
 \emergencystretch=3em
 \frenchspacing                % uniform inter-sentence spacing
 \pagestyle{plain}             % no page headers; page number bottom centre
@@ -45,11 +46,11 @@
 \newcommand{\yuan}{CNY\,}
 \newcommand{\papersubtitle}{%
   \texorpdfstring{%
-    A policy note on paying for compute by use in India and the Asia-Pacific,\\
+    A policy memo on paying for compute by use in India and the Asia-Pacific,\\
     with a small experiment\\[4pt]
     {\normalsize\upshape Final written version, Compute Governance Career Accelerator, Cohort~1}%
   }{%
-    A policy note on paying for compute by use in India and the Asia-Pacific, with a small experiment. Final written version, Compute Governance Career Accelerator, Cohort 1%
+    A policy memo on paying for compute by use in India and the Asia-Pacific, with a small experiment. Final written version, Compute Governance Career Accelerator, Cohort 1%
   }%
 }
 \newcommand{\paperauthor}{Dhruva P Gowda}

@@ -4,76 +4,70 @@
 % results/*.json; the source of each is named in the text or a caption.
 % Figures are drawn by scripts/figures.py.
 %
-% Layout: a policy note first (Sections 1-7), then a technical annex
+% Layout: a policy memo first (Sections 1-6), then a technical annex
 % (Appendices A-K) with the full method, model and results.
 
-\renewcommand{\abstractname}{Summary}
+\renewcommand{\abstractname}{Key points}
 \begin{abstract}
-India's IndiaAI Mission, China's city compute vouchers and other schemes like them pay for GPU time according to how it is used. Sooner or later that payment rests on the GPU's own report of its use, and the cheapest report available is the utilisation and power readings that NVIDIA's driver already publishes. This note asks how far those readings can be trusted, and what programmes in India and the wider Asia-Pacific should accept as evidence of use.
-
-I set the question against how the main players govern compute today. The United States decides where chips go and is moving towards chips that report their own location. China pays for use with vouchers while it builds domestic chips, though Huawei will make about a twenty-fifth as much AI compute as NVIDIA this year. India buys access rather than chips, renting about 38,000 GPUs through private clouds at a subsidised \rupee65 an hour. Southeast Asia is where the two meet, and now faces new US licence rules. Each of these approaches ends up trusting the chip, or whoever runs it, to describe itself honestly, and the compute they cover doubles about every nine months.
-
-To test that trust I ran a small experiment. On a laptop GPU the utilisation and power counters look at only about a fifth of each half-second, so the same work read anywhere from 0\% to 94\% busy depending only on its timing, and a detector that caught 93\% of normal training caught 0--7\% of training timed to the gaps. The same test, written down in advance and run on two data-centre Tesla~T4s, did not reproduce, because their utilisation counter misses nothing. Whether these readings can be gamed therefore depends on the chip and driver, and nothing in the software says which you have. Programmes that pay by use should not accept operator-read utilisation or instant power as proof of work, should prefer energy measured over time or a meter the operator does not control, and should measure each counter's coverage on the hardware they pay for. The kit that does this is released with the note and takes half an hour on free cloud GPUs.
+\begin{itemize}\setlength{\itemsep}{3pt}
+\item Programmes such as the IndiaAI Mission and China's city compute vouchers pay for GPU time by use. The cheapest proof of use is what the GPU reports about itself through NVIDIA's driver: how busy it is and how much power it draws.
+\item I tested how far that proof can be bent by someone who changes nothing but the timing of their own software. On a laptop GPU, the same work read anywhere from 0\% to 94\% busy, and a detector that caught 93\% of normal training caught only 0--7\% of training timed to the counter's blind spots.
+\item On two data-centre Tesla~T4s the trick failed, because their utilisation counter does not skip any time. Whether the readings can be gamed depends on the chip and the driver, and nothing in the software tells you which.
+\item Programmes that pay by use should not treat utilisation or instant power as proof of work. They should prefer energy measured over time, or a meter the operator does not control, and test each GPU model they pay for. The test kit is free and takes about half an hour.
+\end{itemize}
 \end{abstract}
 
-\section{The question}
+\section{Why this matters}
 \label{sec:intro}
 
-This note is written for the people who run programmes that pay for compute by use: the IndiaAI Mission first, and voucher and cloud-credit schemes elsewhere in Asia. The decision it informs is narrow. Before paying for GPU time, what evidence that the time was used as claimed should a programme accept?
+This memo is for the people who run programmes that pay for compute by use, starting with the IndiaAI Mission. It tries to answer one practical question: before a programme pays for GPU time, what proof that the time was used as claimed should it accept?
 
-I am based in Bengaluru, so the case I know best is India's. The IndiaAI Mission has onboarded about 38,000 GPUs through private cloud providers, offered to users at a subsidised rate of about \rupee65 per GPU-hour, with an outlay of \rupee10,371.92\,crore over five years \cite{pib2025}. Foundation-model builders have had close to their whole bill covered, while most other users get about 40\% \cite{theprint2026,outlook2026}. Even at the subsidised rate, running all 38,000 GPUs for a year would cost about \rupee2,164\,crore, a little more than the mission's average annual outlay of \rupee2,074\,crore. The budget is tight enough that it matters which use gets paid for. Chinese cities face the same question with their compute vouchers: at least 22 provincial regions have announced \yuan1.53\,billion of them, and Wuhan and Chengdu each now fund \yuan100\,million a year \cite{chinadailyhk2026,tomshw2026}.
+For India the question is about real money. The IndiaAI Mission has onboarded about 38,000 GPUs through private cloud providers and offers them at a subsidised rate of about \rupee65 per GPU-hour, with \rupee10,371.92\,crore set aside over five years \cite{pib2025}. Foundation-model builders have had close to their whole bill covered, and most other users get about 40\% \cite{theprint2026,outlook2026}. If all 38,000 GPUs ran for a full year at the subsidised rate, the bill would be about \rupee2,164\,crore, slightly more than the mission's average yearly budget of \rupee2,074\,crore. Every hour paid for work that did not happen is an hour that another lab or startup does not get. Chinese cities face the same question with their compute vouchers, worth \yuan1.53\,billion across at least 22 provincial regions, with Wuhan and Chengdu each spending \yuan100\,million a year \cite{chinadailyhk2026,tomshw2026}.
 
-The evidence everyone already has is the telemetry published by NVIDIA's management library, NVML: how busy the GPU is, how much power it draws, how much memory it uses. It is free, every cloud provider collects it, and it carries real information. One study separates training from other work with 98\% accuracy using nine of these counters \cite{rahman2026}, and a recent prototype checks declared workloads on H100 to B300 nodes from them \cite{atharva2026}. Others warn that whoever controls the machine can make the readings say what they like \cite{gargiulo2026,poynting2026}. I treat NVML as what it is, a low-trust baseline, and ask how far it bends for one modest attacker: an operator who changes only \emph{when} their own software runs, not the driver or the hardware.
+The easiest proof to reach for is the telemetry that NVIDIA's management library, NVML, already publishes. Every cloud provider collects it, it costs nothing, and it says a lot: one study tells training apart from other work with 98\% accuracy using nine of its counters \cite{rahman2026}, and a recent prototype uses it to check declared workloads on H100 to B300 machines \cite{atharva2026}. Others argue that whoever controls a machine can make these numbers say anything \cite{gargiulo2026,poynting2026}. I think both sides are partly right, so I treat NVML as a low-trust baseline and ask a narrower question. If an operator changes nothing but the timing of their own software, how far can they push the readings, and what does it cost them?
 
-I am not claiming that any programme has been fooled. I could not find public detail on how IndiaAI checks use today, so what follows describes a risk, not a documented failure.
+I have no evidence that any programme has been fooled. I could not find public detail on how IndiaAI checks use today, so this memo describes a risk, not a failure.
 
-\section{Who has the compute, and how they govern it}
+\section{How compute is governed in Asia}
 \label{sec:landscape}
 
-Compute governance looks different depending on where a country sits in the supply chain. Table~\ref{tab:landscape} summarises the four positions that matter most for Asia, and the rest of this section fills them in.
+Where a country sits in the chip supply chain shapes how it governs compute. Table~\ref{tab:landscape} sets out the four positions that matter most for Asia.
 
-\begin{table}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{How the main players in the Asia-Pacific govern AI compute, and what each approach ends up trusting. Sources in the text.}
 \label{tab:landscape}
 \begin{tabular}{@{}p{0.14\linewidth}p{0.24\linewidth}p{0.28\linewidth}p{0.22\linewidth}@{}}
 \toprule
-Who & Position & Main lever & What it trusts \\
+Who & Position & Main tool & What it trusts \\
 \midrule
 United States & Designs the leading chips & Export controls; proposed chip location checks & The chip's report of where it is \\
-China & Huawei at about 4\% of NVIDIA's 2026 output & City compute vouchers; domestic chips & The provider's report of use \\
+China & Huawei makes about 4\% as much AI compute as NVIDIA & City compute vouchers; domestic chips & The provider's report of use \\
 India & Buyer; 38,000 rented GPUs & IndiaAI subsidy at \rupee65 per GPU-hour & The provider's report of use \\
-Southeast Asia & Transit and hosting & New US licence rules (proposed 16 Nov 2026) & Reports of where chips are and who uses them \\
+Southeast Asia & Transit and hosting & New US licence rules, proposed 16 Nov 2026 & Reports of where chips are and who uses them \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{The United States} governs compute mainly by deciding who gets the chips, and is extending that towards checking where chips are after they ship. The Chip Security Act, introduced in May 2025 by Representative Bill Foster, would require location verification for advanced AI chips through inspections, attestations or ``ping-based'' checks; a CSET analysis found the ping-based kind the cheapest and the hardest to evade. NVIDIA privately said it could do this, and its Fleet Intelligence software, released in December 2025, can indicate which country a chip is in, while the Semiconductor Industry Association called the mandates ``new, untested, and potentially infeasible'' \cite{mittr2026}. On 16 November 2026 the US proposed licences for advanced-chip shipments to Singapore, Malaysia, Thailand and Indonesia, and for large data centres anywhere that serve China-based firms \cite{fortune2026}.
+\paragraph{United States.} Washington mostly governs compute by deciding who gets chips, and it is now moving towards checking where chips are after they ship. The Chip Security Act, introduced in May 2025 by Representative Bill Foster, would require location checks on advanced AI chips through inspections, attestations or ``ping-based'' tests, and a CSET analysis found the ping-based kind the cheapest and the hardest to evade. NVIDIA privately said it could do this, and its Fleet Intelligence software, released in December 2025, can indicate which country a chip is in. The Semiconductor Industry Association called the mandates ``new, untested, and potentially infeasible'' \cite{mittr2026}. On 16 November 2026 the US proposed licences for advanced-chip shipments to Singapore, Malaysia, Thailand and Indonesia, and for large data centres anywhere that serve China-based firms \cite{fortune2026}.
 
-\paragraph{China} is trying to make its own chips while paying for the use of whatever compute it has. Epoch AI's central estimate is that Huawei will produce 0.9\,million H100-equivalents (H100e) of AI compute in 2026 against NVIDIA's 23\,million \cite{epochhuawei2026}, about 4\%. Manufacturing is concentrated too: TSMC took 74\% of the top ten foundries' revenue in the third quarter of 2026 \cite{trendforce2026}. On the demand side, the voucher schemes described above pay for use, which puts China in the same position as India when it comes to checking claims.
+\paragraph{China.} China pays for the use of compute through the voucher schemes above while trying to build its own chips. Epoch AI's central estimate is that Huawei will make 0.9\,million H100-equivalents (H100e) of AI compute in 2026, against NVIDIA's 23\,million \cite{epochhuawei2026}, so domestic supply is still about 4\% of NVIDIA's. Manufacturing is concentrated as well: TSMC took 74\% of the top ten foundries' revenue in the third quarter of 2026 \cite{trendforce2026}.
 
-\paragraph{India} is a buyer. It does not make leading chips and does not try to control where they go. Its lever is the subsidy, and its exposure is to over-claiming: a provider or user paid by the hour of use has a reason to make light work look heavy. Leicht and Winter-Levy describe the wider position of middle powers such as India, whose access to frontier AI depends on decisions made in Washington and Beijing, and argue for keeping a latent ``breakout'' capacity, including domestic compute, ready in case that access is cut \cite{leicht2026}. A subsidised domestic GPU pool is part of that capacity, which is one more reason to know what it is used for.
+\paragraph{India.} India buys access. It does not make leading chips or control where they go, so its main tool is the subsidy and its main risk is over-claiming: anyone paid by the hour of use has a reason to make light work look heavy. Leicht and Winter-Levy argue that middle powers like India, whose access to frontier AI depends on decisions made in Washington and Beijing, should keep a ``breakout'' capacity ready, including domestic compute, in case that access is cut \cite{leicht2026}. A subsidised national GPU pool is part of that capacity, which is one more reason to know what it is used for.
 
-\paragraph{Southeast Asia} is where the two lines meet. Fortune reports an allegation that a firm called Megaspeed funnelled over \$7.5\,billion of NVIDIA chips to Chinese firms, which Megaspeed denies; Singapore, Malaysia, Thailand and Indonesia have each responded, and an Indonesian raid reportedly found empty racks \cite{fortune2026}. At an assumed \$25,000--40,000 per data-centre GPU, \$7.5\,billion would be 190,000--300,000 GPUs, five to eight times India's subsidised pool. I use the figure only to give a sense of scale.
+\paragraph{Southeast Asia.} This is where the American and Chinese approaches meet. Fortune reports an allegation that a firm called Megaspeed funnelled more than \$7.5\,billion of NVIDIA chips to Chinese firms, which Megaspeed denies. Singapore, Malaysia, Thailand and Indonesia have each responded, and an Indonesian raid reportedly found empty racks \cite{fortune2026}. At \$25,000--40,000 per data-centre GPU, \$7.5\,billion is 190,000--300,000 GPUs, five to eight times India's subsidised pool.
 
-\paragraph{A moving target.} All of this has to keep pace with how fast compute is added. Epoch AI estimates that worldwide additions grew from 0.8\,million H100e per quarter in early 2024 to 6.3\,million in the second quarter of 2026 \cite{epochadditions2026}, a doubling every 9.1 months. A programme that can audit a fixed amount of compute covers 40\% of the new compute a year later and 2.6\% after four years (Figure~\ref{fig:growth}). Rules written in watts drift as well: chips get more efficient, so a ``this many watts means this much work'' rule has to tighten by about a fifth every year. Annex~\ref{sec:growth} has the arithmetic.
+\paragraph{How fast it moves.} All of this has to keep up with growth. Epoch AI estimates that the world added 0.8\,million H100e of AI compute a quarter in early 2024 and 6.3\,million in the second quarter of 2026 \cite{epochadditions2026}, a doubling every 9.1 months. An audit team of fixed size would cover 40\% of the new compute after one year and 2.6\% after four (Annex~\ref{sec:growth}).
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{../figures/fig7_growth.pdf}
-\caption{(a) New AI compute added per quarter, with the exponential fit through Epoch AI's two estimates. (b) Share of new compute that a fixed audit budget covers, and the power a fixed amount of compute draws as efficiency improves. Source: \texttt{results/geo\_growth.json}.}
-\label{fig:growth}
-\end{figure}
+Whether the tool is a location check, a voucher or a subsidy, each of these approaches ends up trusting a chip, or the person running it, to describe itself honestly. The rest of this memo tests one small part of that trust.
 
-The common thread is that location checks, voucher claims and subsidy claims all rely on the chip, or its operator, describing itself honestly. The rest of this note tests one small piece of that.
-
-\section{A small test: can the GPU's own meter be fooled?}
+\section{What I tested, and what I found}
 \label{sec:test}
 
-\paragraph{The set-up.} I took one laptop GPU, an RTX~5050, and asked a simple question. If I change only when my program runs, and not how much work it does, how much can I change what the GPU reports? I wrote my predictions down in advance (Annex~\ref{sec:setup} explains how far that record can be trusted) and ran the analysis code against them.
+\paragraph{The question.} On one laptop GPU, an RTX~5050, I asked: if I change only when my program runs, and not how much work it does, how much can I change what the GPU reports?
 
-\paragraph{What happened.} I ran the same load, busy half the time and switching twice a second, and shifted only its start by a fraction of a second. Reported utilisation ranged from 0\% to 94\%, and instant power from 9 to 91\,W, against an idle draw of about 4\,W (Figure~\ref{fig:sweep}). The one-second average power, which adds up over time, stayed between 45 and 53\,W around a true mean of 48\,W. The reason is that these counters refresh every half second but look at only about a tenth of a second of it. I call the share of time a counter actually looks at its \emph{coverage}, written $\rho$. On this laptop it is about 0.2 for both utilisation and power.
+\paragraph{The result.} I ran a fixed load, busy half the time and switching twice a second, and shifted only its start by fractions of a second. Reported utilisation moved between 0\% and 94\%, and instant power between 9 and 91\,W, against an idle draw of about 4\,W (Figure~\ref{fig:sweep}). The one-second average power, which adds up over time, stayed between 45 and 53\,W, close to the true 48\,W. The cause is simple. The counters update every half second but look at only about a tenth of a second of it. I call the share of time a counter actually looks at its \emph{coverage}, written $\rho$. On this laptop it is about 0.2.
 
 \begin{figure}[t]
 \centering
@@ -82,11 +76,11 @@ The common thread is that location checks, voucher claims and subsidy claims all
 \label{fig:sweep}
 \end{figure}
 
-\paragraph{What coverage means in practice.} A short model (Annex~\ref{sec:model}) turns $\rho$ into limits. A counter with coverage 0.2 can be made to read idle for any load that runs up to 80\% of the time, and can show light work as up to five times heavier than it is. Hiding costs the operator at least a fifth of their throughput. Inflating does not lose them any work: in the model it needs only timing, though I did not test inflation directly. One more result matters for anyone designing checks. Reading the counter at secret random times does not help, because the problem is what each reading covers, not when it is read. A counter that looks at a random part of each period, instead of the same part, does help, and the chance that a timed load escapes it falls quickly with every reading.
+\paragraph{What that allows.} With coverage of 0.2, any job that keeps the GPU busy less than 80\% of the time can be made to look idle, and light work can be made to look up to five times heavier (Annex~\ref{sec:model}). Hiding work costs at least a fifth of throughput. Inflating it costs no work at all in the model, though I did not test that directly. Reading the counters at secret random times does not help, because the problem is what each reading covers, not when it is read. A counter that looks at a random slice of each period does help: the chance that timed work slips past it falls quickly with every reading.
 
-\paragraph{Does it fool a detector?} I trained two standard detectors on 32 runs of normal workloads. On live GPT-2 training they flagged 93\% of one-minute windows, with false-positive rates of 1--4\% on held-out idle and inference windows. When I timed each training step into the counter's blind part, they flagged 0--7\% (Annex~\ref{sec:detect}). That part of the study is exploratory, and the price was steep: timed training did only a quarter of the usual work, losing 75--76\% of throughput. My model says a better-designed evader would lose about half instead, so 75\% is an upper bound on the cost, not an estimate of it.
+\paragraph{Against a detector.} I trained two standard detectors on 32 runs of ordinary workloads. On normal GPT-2 training they flagged 93\% of one-minute windows, with false alarms on 1--4\% of held-out idle and inference windows. When I timed each training step to fall in the counter's blind part, they flagged 0--7\% (Annex~\ref{sec:detect}). This part of the study was exploratory, and the timing was expensive: the timed runs did about a quarter of the normal work. My model suggests a better-built evader would lose about half, so a 75\% loss is the most this costs, not a fair estimate of it.
 
-\paragraph{Does it hold on data-centre GPUs?} I wrote this test down and committed it publicly before running it on two Tesla~T4s on Kaggle's free tier. It failed. The T4's utilisation counter refreshes every 0.2\,s and misses nothing: the same half-on load read between 46.5\% and 52.5\% at every offset, and a sweep of loads tracked the true value to within 2.3\% (Figure~\ref{fig:t4}, Annex~\ref{sec:t4}).
+\paragraph{On data-centre GPUs.} I then wrote down a prediction and committed it to the public repository before running the same test on two Tesla~T4s on Kaggle's free tier. The prediction failed. The T4's utilisation counter updates every 0.2\,s and does not skip any time: the same half-on load read between 46.5\% and 52.5\% at every offset, and loads from 10\% to 90\% read within 2.3\% of their true value (Figure~\ref{fig:t4}, Annex~\ref{sec:t4}).
 
 \begin{figure}[t]
 \centering
@@ -95,44 +89,41 @@ The common thread is that location checks, voucher claims and subsidy claims all
 \label{fig:t4}
 \end{figure}
 
-\paragraph{What the test shows.} Coverage varies by chip and driver, from about 0.2 on a current consumer laptop to about 1 on a 2018 data-centre card, and nothing in the software tells a verifier which it is dealing with. Published work puts the A100 and H100 power reading at 0.25 \cite{yang2023}; I have not measured an H100 myself. The honest conclusion is not that NVML can always be gamed, but that a programme paying on it does not know whether it can be, unless it measures.
+\paragraph{What I take from this.} Coverage ranges from about 0.2 on a current consumer laptop to about 1 on a 2018 data-centre card, and the driver does not tell you which you have. Published measurements put the A100 and H100 power reading at 0.25 \cite{yang2023}, though I have not tested an H100 myself. So the useful conclusion is not that NVML can always be fooled. It is that a programme paying on NVML readings does not know whether they can be, unless it checks.
 
 \section{What this means for India and the region}
 \label{sec:india}
 
-\paragraph{Over-claiming is the bigger risk.} Export controls worry about hidden compute. Pay-by-use schemes should worry more about inflated compute, because inflation is what earns money. On a counter with coverage 0.2, light work can be shown as up to five times heavier, and with IndiaAI's budget already close to its annual average, every rupee paid for inflated use is a rupee not spent on another lab or startup.
+\paragraph{The risk is inflation, not hiding.} Export controls worry about compute that is hidden. A programme that pays by use should worry more about compute that is exaggerated, because that is what earns money. On a counter with coverage 0.2, light work can be shown as up to five times heavier.
 
-\paragraph{The hardware in a pool is mixed.} IndiaAI's GPUs come from several providers and several product lines, and the T4 result shows that coverage cannot be assumed from one chip to the next. A programme has to know it for each GPU model and driver it pays for. That is a half-hour measurement, not a research project.
+\paragraph{GPU pools are mixed.} IndiaAI's GPUs come from several providers and product lines. The T4 result shows that coverage cannot be assumed from one chip to the next, so it has to be checked for each GPU model and driver the programme pays for. That takes half an hour per model, not a research project.
 
-\paragraph{Fixed audits fall behind.} With compute doubling every nine months, any check whose cost grows with the compute it covers has to grow two and a half times a year just to stand still. Checks that ship inside every chip, such as a gap-free counter or a working energy counter, do not have this problem.
+\paragraph{Audits after the fact fall behind.} With compute doubling every nine months, any check whose cost grows with the compute it covers has to grow two and a half times a year just to stand still. Fixes built into the chip, such as a counter with no gaps or an energy counter that works, arrive with every new GPU.
 
-\paragraph{The fix is concentrated, and buyers can ask for it.} Because one vendor makes most AI chips, a change to how its counters sample would reach most new chips within a product cycle. India cannot write export rules for NVIDIA, but large buyers can set conditions on what they pay for, and the same request could come from voucher schemes across the region. The same weakness also runs through location checks: a chip that reports its own whereabouts is only as trustworthy as that report, so getting self-reporting right helps both kinds of policy.
+\paragraph{Buyers can ask for the fix.} One vendor makes most AI chips, so a change in how its counters sample would reach most new chips within a product cycle. India cannot write export rules for NVIDIA, but large buyers can set conditions on what they pay for, and voucher schemes across the region could ask for the same thing. Location checks share the weakness, since a chip that reports where it is can only be trusted as far as that report, so getting self-reporting right helps both kinds of policy.
 
 \section{Recommendations}
 \label{sec:recs}
 
 \paragraph{For IndiaAI and other programmes that pay by use.}
 \begin{enumerate}
-\item Do not accept operator-read utilisation or instant power as proof of what work ran, or how much, unless the counter's coverage on that hardware is known to be close to 1. These readings are fine for monitoring cooperative users.
+\item Do not accept utilisation or instant power, read by the operator, as proof of what work ran or how much, unless the counter's coverage on that hardware is known to be close to 1. These readings are still fine for monitoring users who are cooperating.
 \item Prefer evidence that adds up over time: an energy counter shown to agree with power on that hardware, raw counter values rather than summaries, or a meter the operator does not control \cite{gargiulo2026,kimpson2026supply}.
 \item Ask providers to report each counter's coverage for every GPU model and driver they offer, as a condition of empanelment. The kit in \texttt{kaggle/} measures it in about half an hour.
 \end{enumerate}
 
-\paragraph{For GPU vendors.} Publish each counter's refresh period and the window it looks at; make utilisation and power gap-free, or randomise the window within each period; and make the energy counter correct and documented on every product line.
+\paragraph{For GPU vendors.} Publish how often each counter updates and how much of that time it looks at; make utilisation and power gap-free, or randomise the slice each reading covers; and make the energy counter correct and documented on every product line.
 
-\paragraph{For researchers building detectors.} Report $\rho$ for the counters used, and test against an evader timed to the refresh as well as against natural workloads. A detector that relies on memory footprint can be blinded by a configuration change (H5, H9 in Annex~\ref{app:ledger}).
+\paragraph{For researchers building detectors.} Report $\rho$ for the counters you use, and test against an evader timed to the counter as well as against ordinary workloads. A detector that leans on memory use can be blinded by a configuration change (H5 and H9 in Annex~\ref{app:ledger}).
 
-\section{Limits, and what would change my mind}
+\section{Limits, and what I would do next}
 \label{sec:limits}
 
-The scale is small: one laptop GPU on one driver, three repeats per condition, fifteen windows per live condition, and two T4s from one cloud. The detector test is exploratory and uses simpler classifiers than published detectors, and the coverage model was fitted after I saw the data. I cannot show that three of my registration documents were written before the data they precede (Annex~\ref{sec:setup}); the T4 test is the exception, since its order is in the public commit history. The operator here changes only software timing. One who changes the driver or firmware, or perhaps a virtualisation layer, can make every reading say anything.
+The study is small: one laptop GPU on one driver, three repeats per condition, fifteen windows per live condition, and two T4s from one cloud. The detector test is exploratory and uses simpler classifiers than published detectors, and I fitted the coverage model after seeing the data. I cannot show that three of my pre-registration documents were written before the data they come before (Annex~\ref{sec:setup}); the T4 test is the exception, since its order is in the public commit history. The operator I consider only changes software timing. One who changes the driver or firmware, or perhaps a virtualisation layer, can make every reading say anything.
 
-Three findings would change my mind. If the GPUs that actually sit in subsidy pools (A100, H100, H200, L40S) all showed coverage close to 1, the laptop result would be a consumer-hardware curiosity; the T4 is a step in that direction. If someone built a detector that catches the timed evader from counters alone at a low false-positive rate, the attack would matter much less. And if programmes already require integrated or external metering, the concern is already handled.
+Three findings would change my mind. If the GPUs that actually sit in subsidy pools, such as the A100, H100, H200 and L40S, all showed coverage close to 1, the laptop result would be a consumer-hardware curiosity; the T4 is a step in that direction. If someone built a detector that catches the timed evader from counters alone with few false alarms, the attack would matter much less. And if programmes already require energy or external metering, the concern is already handled.
 
-\section{Next steps}
-\label{sec:next}
-
-The most useful next step is to measure coverage for utilisation, power and energy on the GPUs in the IndiaAI pool and at the major clouds; the kit runs unchanged on any NVIDIA GPU. I also want to test whether a data-centre energy counter can be pushed off by timing, which I have not tried. On the policy side, it would help to ask empanelled providers what evidence of use they collect today.
+The next step is to run the kit on the GPUs in the IndiaAI pool and at the major clouds; it runs unchanged on any NVIDIA GPU. I also want to test whether a data-centre energy counter can be pushed off by timing, which I have not tried, and to ask empanelled providers what proof of use they collect today.
 
 \clearpage
 \appendix
@@ -309,7 +300,14 @@ Epoch AI estimates that worldwide additions of AI computing capacity grew from 0
 \[
 g=\frac{\ln(6.3/0.8)}{2.25\ \text{yr}}=0.917\ \text{yr}^{-1},
 \]
-a doubling time of 9.1 months, or 2.5$\times$ a year (Figure~\ref{fig:growth}a in Section~\ref{sec:landscape}). The build-out currently adds about $A\approx25.2$\,million H100e a year, and that rate is itself rising by about $dA/dt=gA\approx23.1$\,million H100e a year, per year. Growth in relative terms has slowed (Epoch puts 2023 near 6$\times$), but absolute additions are still climbing quickly. Three things follow.
+a doubling time of 9.1 months, or 2.5$\times$ a year (Figure~\ref{fig:growth}a). The build-out currently adds about $A\approx25.2$\,million H100e a year, and that rate is itself rising by about $dA/dt=gA\approx23.1$\,million H100e a year, per year. Growth in relative terms has slowed (Epoch puts 2023 near 6$\times$), but absolute additions are still climbing quickly. Three things follow.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/fig7_growth.pdf}
+\caption{(a) New AI compute added per quarter, with the exponential fit through Epoch AI's two estimates. (b) Share of new compute that a fixed audit budget covers, and the power a fixed amount of compute draws as efficiency improves. Source: \texttt{results/geo\_growth.json}.}
+\label{fig:growth}
+\end{figure}
 
 If a programme can inspect a fixed amount of compute, the share of \emph{new} compute it covers falls as $e^{-gt}$, to 40\% after one year and 2.6\% after four (Figure~\ref{fig:growth}b). A check whose cost grows with the compute it checks has to grow 2.5$\times$ a year just to keep its coverage. A check built into the counter, such as P5 or $\rho=1$, ships with every chip and does not have this problem.
 

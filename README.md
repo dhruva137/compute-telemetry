@@ -12,7 +12,7 @@ A GPU's built-in telemetry (utilisation, power, clocks, memory) is the cheapest 
 
 **Testbed:** one RTX 5050 laptop GPU (75 W) and two Kaggle Tesla T4s · GPT-2 small (124M) in PyTorch · telemetry via NVML · pre-registered in [PREREG.md](PREREG.md) (H1–H11, 3 dated amendments, with a timing caveat stated in the paper) · append-only [RUNLOG.md](RUNLOG.md) · every headline number recomputed by `scripts/check_numbers.py` in CI.
 
-📄 Paper: [paper/report.pdf](paper/report.pdf) (18 pp: a 7-page policy note plus a technical annex) · source: [paper/paper.tex](paper/paper.tex) · Word: [paper/paper.docx](paper/paper.docx)
+📄 Paper: [paper/report.pdf](paper/report.pdf) (17 pp: a 6-page policy memo plus a technical annex) · source: [paper/paper.tex](paper/paper.tex) · Word: [paper/paper.docx](paper/paper.docx)
 
 ---
 
@@ -77,7 +77,7 @@ compute-telemetry/
 │   ├── paper.tex              # Paper body (pastes into any shared Overleaf template)
 │   ├── report.tex             # Standalone wrapper: documentclass, fonts, title block
 │   ├── refs.bib               # 28 references
-│   ├── report.pdf             # Rendered paper (18 pp, A4: policy note + technical annex)
+│   ├── report.pdf             # Rendered paper (17 pp, A4: policy memo + technical annex)
 │   └── paper.docx             # Editable Word version
 ├── scripts/
 │   ├── telemetry.py           # Background NVML sampler shared by every runner (module, no CLI)
